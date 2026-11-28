@@ -184,6 +184,20 @@ class test_fitSpotProfile(unittest.TestCase):
         self.assertAlmostEqual(result.best_values["centre"], self.centre, places=4)
         self.assertAlmostEqual(result.best_values["sigma"], self.sigma, places=4)
 
+    def test_fitSpotProfile_cutLevel_None(self):
+        """With cutLevel=0 the points with negative values are not used, with cutLevel=None all the points are used."""
+        vecNoise = self.vec + np.random.default_rng(0).normal(0, 0.05, self.vec.shape)
+        self.assertTrue((vecNoise < 0).any())
+        resultZero = ft.fitSpotProfile(self.pos, vecNoise, cutLevel=0)
+        resultNone = ft.fitSpotProfile(self.pos, vecNoise, cutLevel=None)
+        self.assertEqual(resultZero.ndata, int((vecNoise >= 0).sum()))
+        self.assertEqual(resultNone.ndata, len(vecNoise))
+        self.assertTrue(np.array_equal(resultNone.data, vecNoise))
+        for result in (resultZero, resultNone):
+            self.assertAlmostEqual(result.best_values["amplitude"], self.amplitude, delta=0.1)
+            self.assertAlmostEqual(result.best_values["centre"], self.centre, delta=0.05)
+            self.assertAlmostEqual(result.best_values["sigma"], self.sigma, delta=0.05)
+
     def test_fitSpotProfile_fixAmplitude(self):
         result = ft.fitSpotProfile(self.pos, self.vec, fixAmplitude=True)
         self.assertFalse(result.params["amplitude"].vary)
@@ -269,6 +283,18 @@ class test_fitSpotImg(unittest.TestCase):
         for parameter in result.best_values:
             with self.subTest(parameter=parameter):
                 self.assertAlmostEqual(result.best_values[parameter], resultCut.best_values[parameter], places=6)
+
+    def test_fitSpotImg_cutLevel_None(self):
+        """With cutLevel=0 the voxels with negative values are set to zero, with cutLevel=None all the voxels are used unchanged."""
+        imgSpotNoise = _createSpotImg(self.amplitude, self.centre, self.sigma, noise=0.2)
+        arrSpotNoise = sitk.GetArrayFromImage(imgSpotNoise)
+        self.assertTrue((arrSpotNoise < 0).any())
+        resultZero = ft.fitSpotImg(imgSpotNoise, cutLevel=0)
+        resultNone = ft.fitSpotImg(imgSpotNoise, cutLevel=None)
+        self.assertTrue(np.array_equal(resultZero.data, np.clip(arrSpotNoise, 0, None)))
+        self.assertTrue(np.array_equal(resultNone.data, arrSpotNoise))
+        for result in (resultZero, resultNone):
+            self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, 0.0, delta=0.05)
 
     def test_fitSpotImg_fixAmplitude(self):
         result = ft.fitSpotImg(self.imgSpot, fixAmplitude=True)

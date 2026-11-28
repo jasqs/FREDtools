@@ -109,7 +109,7 @@ def _single1DGaussModel(pos: ArrayLike, amplitude: Numeric, centre: Numeric, sig
     return amplitude * np.exp(-((pos - centre) ** 2) / (2 * sigma ** 2))
 
 
-def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat = 0, fixAmplitude: bool = False, fixCentreToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> LMFitModelResult:
+def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | None = 0, fixAmplitude: bool = False, fixCentreToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> LMFitModelResult:
     """Fit a gaussian-like function to profile.
 
     The function fits a gaussian-like function defined by `method` to a profile
@@ -121,10 +121,11 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat = 
         An iterable with the positions of the values.
     vec : array_like 1xN
         An iterable with the values corresponding to `pos`.
-    cutLevel : scalar, optional
+    cutLevel : scalar or None, optional
         Fraction of the maximum value of `vec` for which the fit will be performed.
         Only the points with values greater than or equal to max(`vec`)*`cutLevel`
-        are kept for the fit. (def. 0)
+        are kept for the fit. With 0, the points with negative values are not used.
+        With None, all the points are used, including the negative ones. (def. 0)
     fixAmplitude : bool, optional
         Fix the amplitude to the maximum value of `vec` and do not use it
         in the fitting. (def. False)
@@ -165,10 +166,11 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat = 
 
     prof = [np.array(pos), np.array(vec)]
 
-    # cut data above cutLevel
-    cutConst = np.where(prof[1] >= (np.max(prof[1]) * cutLevel))
-    prof[0] = prof[0][cutConst]
-    prof[1] = prof[1][cutConst]
+    # cut data above cutLevel (None means no cut)
+    if cutLevel is not None:
+        cutConst = np.where(prof[1] >= (np.max(prof[1]) * cutLevel))
+        prof[0] = prof[0][cutConst]
+        prof[1] = prof[1][cutConst]
 
     match method.lower():
         case "singlegauss":
@@ -201,7 +203,7 @@ def _single2DGaussModel(x: NDArray, y: NDArray, amplitude: Numeric, centerX: Num
     return gauss2D
 
 
-def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat = 0, fixAmplitude: bool = False, fixCentreToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> LMFitModelResult:
+def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = 0, fixAmplitude: bool = False, fixCentreToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> LMFitModelResult:
     """Fit a 2D gaussian-like function to spot image.
 
     The function fits a 2D gaussian-like function defined by `method` to a spot image
@@ -211,10 +213,12 @@ def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat = 0, fixAmplitude: boo
     ----------
     img : SITKImage
         2D SimpleITK image of the spot.
-    cutLevel : scalar, optional
+    cutLevel : scalar or None, optional
         Fraction of the maximum value of `img` for which the fit will be performed.
         Only the voxels with values greater than or equal to max(`img`)*`cutLevel`
-        are kept for the fit (the others are set to zero). (def. 0)
+        are kept for the fit (the others are set to zero). With 0, the voxels with
+        negative values are set to zero. With None, all the voxels are used unchanged,
+        including the negative ones. (def. 0)
     fixAmplitude : bool, optional
         Fix the amplitude to the maximum value of `img` and do not use it
         in the fitting. (def. False)
@@ -243,8 +247,11 @@ def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat = 0, fixAmplitude: boo
 
     ft.ImgAnalyse._imgTypeChecker.isSITK2D(img, raiseError=True)
 
-    # cut data above cutLevel
-    imgTh = sitk.Threshold(img, lower=ft.getStatistics(img).GetMaximum()*cutLevel, upper=ft.getStatistics(img).GetMaximum()*1.1, outsideValue=0)
+    # cut data above cutLevel (None means no cut)
+    if cutLevel is None:
+        imgTh = img
+    else:
+        imgTh = sitk.Threshold(img, lower=ft.getStatistics(img).GetMaximum()*cutLevel, upper=ft.getStatistics(img).GetMaximum()*1.1, outsideValue=0)
 
     match method.lower():
         case "singlegauss":
@@ -281,11 +288,12 @@ def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat = 0, fixAmplitude: boo
             params.add("sigmaY", value=initSigma[1], min=1E-6)
             params.add("rotation", value=initRotation)  # initial rotation wrapped to [0, 180) degrees; the fitted value is unconstrained
 
-            arr = sitk.GetArrayViewFromImage(imgTh)
+            # copies and not views of the images, because the fit result keeps the arrays after the images are deleted
+            arr = sitk.GetArrayFromImage(imgTh)
             PhysicalPointImageSource = sitk.PhysicalPointImageSource()
             PhysicalPointImageSource.SetReferenceImage(imgTh)
             imgPhysPos = PhysicalPointImageSource.Execute()
-            arrPhysPos = sitk.GetArrayViewFromImage(imgPhysPos)
+            arrPhysPos = sitk.GetArrayFromImage(imgPhysPos)
 
             result = gmodel.fit(data=arr, x=arrPhysPos[:, :, 0], y=arrPhysPos[:, :, 1], params=params)
             return result
