@@ -490,6 +490,121 @@ def getVoxelPhysicalPoints(img: SITKImage, insideMask: bool = False, displayInfo
     return voxelsPos
 
 
+def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDArray, ...]:
+    """Get physical positions of voxel centres as a grid.
+
+    The function gets the physical positions of the centres of all voxels
+    of an image defined as a SimpleITK image object, as one array for each
+    physical coordinate (x, y, z, ...). Each array has the numpy shape of the
+    image, so that it can be used directly together with the array of the image
+    values given by `arr` or by the SimpleITK `GetArrayFromImage` function,
+    for instance to calculate a function of the positions for each voxel or
+    to select the positions of the voxels with a mask. It is assumed that the
+    coordinate system is in [mm].
+
+    Parameters
+    ----------
+    img : SimpleITK Image
+        An object of a SimpleITK image.
+    displayInfo : bool, optional
+        Displays a summary of the function results. (def. False)
+
+    Returns
+    -------
+    tuple of numpy.array
+        A tuple of D float64 numpy arrays, where D is the dimension of the image,
+        in form (X, Y, Z, ...), i.e. the first array holds the x coordinates. Each
+        array has the numpy shape of the image, which is the reversed size of
+        the image, e.g. (nz, ny, nx) for a 3D image. The element [k, j, i] of each
+        array is the coordinate of the centre of the voxel with the index (i, j, k).
+        The arrays are read-only.
+
+    Raises
+    ------
+    TypeError
+        If `img` is not an instance of a SimpleITK image.
+
+    See Also
+    --------
+    getVoxelCentres : get voxel centres in each direction.
+    getVoxelPhysicalPoints : get physical positions of voxels as a list of points.
+    createImgFromFunction : create an image from a function of the voxel centres.
+    arr : get the array of the image values.
+
+    Notes
+    -----
+    The positions are calculated in float64 precision with the same formula as in
+    SimpleITK, i.e. origin + direction * spacing * index, therefore, they are equal
+    to the positions given by `getVoxelPhysicalPoints` or by the SimpleITK
+    `TransformIndexToPhysicalPoint` function, also for the images with a non-identity
+    direction.
+
+    For an image with the axes along the axes of the coordinate system (an identity
+    or a flipped direction), each coordinate changes along one axis of the image only.
+    The arrays are then views repeating a single row of values (see `numpy.broadcast_to`),
+    which need almost no memory. For a rotated image, each array needs 8 bytes per voxel.
+    The arrays cannot be modified. Use `numpy.array` to get a copy that can be modified.
+
+    Examples
+    --------
+    Let's assume that the `img` is a 2D image with 4 voxels of 2 mm in X direction, starting
+    at 10 mm, and with 3 voxels of 5 mm in Y direction, starting at 100 mm. The numpy shape
+    of the image is (3, 4).
+
+    >>> X, Y = fredtools.getVoxelCentresGrid(img)
+    >>> X
+    array([[10., 12., 14., 16.],
+           [10., 12., 14., 16.],
+           [10., 12., 14., 16.]])
+    >>> Y
+    array([[100., 100., 100., 100.],
+           [105., 105., 105., 105.],
+           [110., 110., 110., 110.]])
+
+    Calculate the distance of each voxel from the point [12, 105] and get the positions
+    and the values of the voxels closer than 4 mm to the point.
+
+    >>> distance = numpy.sqrt((X - 12)**2 + (Y - 105)**2)
+    >>> X[distance < 4]
+    array([10., 12., 14.])
+    >>> Y[distance < 4]
+    array([105., 105., 105.])
+    >>> values = fredtools.arr(img)[distance < 4]
+    """
+    import numpy as np
+    import fredtools as ft
+
+    ft._imgTypeChecker.isSITK(img, raiseError=True)
+
+    # calculate the voxel centre positions in the same way as ITK, i.e. for each axis i:
+    # point[i] = origin[i] + sum_j direction[i, j] * spacing[j] * index[j], summed in the same order,
+    # so that the positions are the same as from the SimpleITK TransformIndexToPhysicalPoint function
+    dim = img.GetDimension()
+    shape = img.GetSize()[::-1]
+    indexToPhysicalPoint = np.array(img.GetDirection()).reshape(dim, dim) * np.array(img.GetSpacing())
+    voxelIndices = np.indices(shape, dtype=np.float64, sparse=True)[::-1]  # voxelIndices[0] is the X index
+    voxelCentres = []
+    for axis in range(dim):
+        voxelCentresAxis = np.float64(img.GetOrigin()[axis])
+        for indexAxis in range(dim):
+            # a term which is exactly zero does not change the positions and is skipped, so that the array
+            # stays small (a single row of values) for the images which are not rotated
+            if indexToPhysicalPoint[axis, indexAxis] == 0:
+                continue
+            voxelCentresAxis = voxelCentresAxis + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
+        # read-only view of the image shape
+        voxelCentres.append(np.broadcast_to(voxelCentresAxis, shape))
+
+    if displayInfo:
+        axesNames = ["x", "y", "z", "t"]
+        strLog = [f"shape of each array = {tuple(shape)}"]
+        for voxelCentresAxis, axisName in zip(voxelCentres, axesNames):
+            strLog.append(f"{axisName}-spatial voxel centres [mm] = from {voxelCentresAxis.min():f} to {voxelCentresAxis.max():f}")
+        _logger.info("Image voxel centres grid:\n\t" + "\n\t".join(strLog))
+
+    return tuple(voxelCentres)
+
+
 def _getAxesVectorNotUnity(img: SITKImage) -> tuple[int, ...]:
     """Get a boolean vector of axes size unitary.
 
