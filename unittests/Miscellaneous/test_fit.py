@@ -755,6 +755,344 @@ class test_fit_result(unittest.TestCase):
             self.result.eval("pos")
 
 
+class test_fit_evalStd(unittest.TestCase):
+
+    def setUp(self):
+        rng = np.random.default_rng(1)
+        self.pos = np.linspace(-5, 12, 40)
+        self.vec = 2.0 * self.pos - 1.0 + rng.normal(0, 0.3, self.pos.size)
+        self.result = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0})
+        self.posGauss = np.linspace(-20, 20, 81)
+        self.vecGauss = gauss1D(self.posGauss, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.posGauss.size)
+        self.resultGauss = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4})
+
+    @staticmethod
+    def _lineStd(result, pos):
+        """Standard deviation of the line a*x + b from the covariance matrix: sqrt(x^2 * var(a) + 2 * x * cov(a, b) + var(b))."""
+        pos = np.asarray(pos, dtype=float)
+        return np.sqrt(pos**2 * result.covar[0, 0] + 2 * pos * result.covar[0, 1] + result.covar[1, 1])
+
+    @staticmethod
+    def _gaussStd(result, pos, names=("amplitude", "center", "sigma")):
+        """Standard deviation of the Gaussian from the covariance matrix of the parameters `names` and the analytic derivatives."""
+        amplitude, center, sigma = [result.bestValues[name] for name in ["amplitude", "center", "sigma"]]
+        shape = np.exp(-(pos - center)**2 / (2 * sigma**2))
+        derivatives = {"amplitude": shape, "center": amplitude * shape * (pos - center) / sigma**2, "sigma": amplitude * shape * (pos - center)**2 / sigma**3}
+        jacobian = np.stack([derivatives[name] for name in names], axis=-1)
+        idx = [result.varNames.index(name) for name in names]
+        return np.sqrt(np.einsum("...j,jk,...k->...", jacobian, result.covar[np.ix_(idx, idx)], jacobian))
+
+    def test_evalStd_line(self):
+        # at the positions of the data
+        std = self.result.evalStd()
+        self.assertEqual((std.shape, std.dtype), (self.pos.shape, np.float64))
+        np.testing.assert_allclose(std, self._lineStd(self.result, self.pos), rtol=1E-8)
+        # at new positions, of any shape
+        posNew = np.linspace(-30, 30, 24)
+        np.testing.assert_allclose(self.result.evalStd(posNew), self._lineStd(self.result, posNew), rtol=1E-8)
+        std = self.result.evalStd(posNew.reshape(2, 3, 4))
+        self.assertEqual(std.shape, (2, 3, 4))
+        np.testing.assert_allclose(std, self._lineStd(self.result, posNew).reshape(2, 3, 4), rtol=1E-8)
+        np.testing.assert_allclose(self.result.evalStd(posNew.tolist()), self._lineStd(self.result, posNew), rtol=1E-8)
+        self.assertAlmostEqual(float(self.result.evalStd(3.0)) / float(self._lineStd(self.result, 3.0)), 1, places=8)
+        # at x=0 it is the uncertainty of the intercept, and it is the smallest close to the centre of the data
+        self.assertAlmostEqual(float(self.result.evalStd(0.0)) / self.result.params["b"].stderr, 1, places=8)
+        self.assertLess(float(self.result.evalStd(self.pos.mean())), self.result.evalStd().min() * 1.001)
+
+    def test_evalStd_dataError(self):
+        for absoluteError in [False, True]:
+            with self.subTest(absoluteError=absoluteError):
+                result = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=0.6, absoluteError=absoluteError)
+                np.testing.assert_allclose(result.evalStd(), self._lineStd(result, self.pos), rtol=1E-8)
+        # with the absolute uncertainties of the data twice as large as the scatter, the standard deviation of the model is twice as large
+        np.testing.assert_allclose(result.evalStd() / self.result.evalStd(), 0.6 / np.sqrt(self.result.redChiSquare), rtol=1E-6)
+
+    def test_evalStd_gauss(self):
+        np.testing.assert_allclose(self.resultGauss.evalStd(), self._gaussStd(self.resultGauss, self.posGauss), rtol=1E-6, atol=1E-12)
+        posFine = np.linspace(-10, 10, 201)
+        np.testing.assert_allclose(self.resultGauss.evalStd(posFine), self._gaussStd(self.resultGauss, posFine), rtol=1E-6, atol=1E-12)
+        # far from the spot the model and its standard deviation are zero
+        self.assertLess(float(self.resultGauss.evalStd(100.0)), 1E-12)
+
+    def test_evalStd_statistical(self):
+        """The spread of the fitted model over many noise realisations agrees with the calculated standard deviation."""
+        posCheck = np.array([-2.0, 0.5, 1.5, 3.0, 5.0])
+        results = [ft.fit(gauss1D, gauss1D(self.posGauss, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, self.posGauss.size), self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(300)]
+        spread = np.std([result.eval(posCheck) for result in results], axis=0, ddof=1)
+        stdMean = np.mean([result.evalStd(posCheck) for result in results], axis=0)
+        np.testing.assert_allclose(spread / stdMean, 1, atol=0.15)
+
+    def test_evalStd_fixed(self):
+        # a parameter which was not varied does not contribute
+        result = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": ft.fitParam(1.5, vary=False), "sigma": 4})
+        np.testing.assert_allclose(result.evalStd(), self._gaussStd(result, self.posGauss, names=("amplitude", "sigma")), rtol=1E-6, atol=1E-12)
+        self.assertLess(result.evalStd(1.5 + 2.5), self.resultGauss.evalStd(1.5 + 2.5))
+
+    def test_evalStd_at_limit(self):
+        # a parameter which ended on a limit does not contribute
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+        self.assertTrue(result.params["amplitude"].atLimit)
+        std = result.evalStd()
+        self.assertTrue(np.all(np.isfinite(std)))
+        np.testing.assert_allclose(std, self._gaussStd(result, self.posGauss, names=("center", "sigma")), rtol=1E-6, atol=1E-12)
+
+    def test_evalStd_not_available(self):
+        # undetermined parameters
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(lambda x, a, b: (a + b) * x, self.vec, self.pos, params={"a": 1, "b": 1})
+        self.assertIsNone(result.covar)
+        for pos, shape in [(None, self.pos.shape), (np.zeros((2, 3)), (2, 3))]:
+            std = result.evalStd(pos)
+            self.assertEqual(std.shape, shape)
+            self.assertTrue(np.all(np.isnan(std)))
+        # a fit which did not converge
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4}, solverOptions={"max_nfev": 1})
+        self.assertTrue(np.all(np.isnan(result.evalStd())))
+
+    def test_evalStd_image(self):
+        imgSpot = _createSpotImg(noise=0.2)
+        result = ft.fit(gauss2D, imgSpot, params=spotStart, dataRange=(5, None))
+        resultArr = ft.fit(gauss2D, sitk.GetArrayFromImage(imgSpot), ft.getVoxelCentresGrid(imgSpot), params=spotStart, dataRange=(5, None))
+        # at the voxels of the data image, also for the voxels excluded from the fit
+        imgStd = result.evalStd()
+        self.assertIsInstance(imgStd, sitk.Image)
+        self.assertTrue(ft.compareImgFoR(imgStd, imgSpot))
+        self.assertEqual(imgStd.GetPixelIDTypeAsString(), "64-bit float")
+        arrStd = sitk.GetArrayFromImage(imgStd)
+        self.assertTrue(np.all(np.isfinite(arrStd)) and np.all(arrStd >= 0))
+        self.assertTrue(np.array_equal(arrStd, resultArr.evalStd()))
+        self.assertGreater(arrStd.max(), 0.01)
+        # the same as from the model with the parameters changed by the derivatives: compare with arrays of positions
+        X, Y = ft.getVoxelCentresGrid(imgSpot)
+        np.testing.assert_allclose(arrStd[40:45, 50:55], result.evalStd((X[40:45, 50:55], Y[40:45, 50:55])), rtol=1E-12)
+        # on the grid of another image
+        imgOther = ft.createImg([30, 20], spacing=[0.25, 1.0], origin=[-3.0, -10.0], dtype="int16")
+        imgOther.SetDirection([0.0, -1.0, 1.0, 0.0])
+        imgStdOther = result.evalStd(imgOther)
+        self.assertTrue(ft.compareImgFoR(imgStdOther, imgOther))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgStdOther), result.evalStd(ft.getVoxelCentresGrid(imgOther))))
+
+    def test_evalStd_invalid(self):
+        with self.assertRaises(ValueError):
+            self.result.evalStd((self.pos, self.pos))
+        with self.assertRaises(ValueError):
+            self.result.evalStd(ft.createImg([5, 5, 5]))
+        with self.assertRaises(TypeError):
+            self.result.evalStd("pos")
+
+
+class test_fit_derive(unittest.TestCase):
+
+    def setUp(self):
+        self.pos = np.linspace(-20, 20, 81)
+        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
+        self.values = self.result.bestValues
+        self.covar = {(name1, name2): self.result.covar[idx1, idx2] for idx1, name1 in enumerate(self.result.varNames) for idx2, name2 in enumerate(self.result.varNames)}
+
+    def test_derive_single_parameter(self):
+        # the parameter itself
+        value, uncertainty = self.result.derive(lambda sigma: sigma)
+        self.assertIsInstance(value, float)
+        self.assertIsInstance(uncertainty, float)
+        self.assertEqual(value, self.values["sigma"])
+        self.assertAlmostEqual(uncertainty / self.result.params["sigma"].stderr, 1, places=9)
+        # the full width at half maximum
+        value, uncertainty = self.result.derive(lambda sigma: 2.355 * sigma)
+        self.assertEqual(value, 2.355 * self.values["sigma"])
+        self.assertAlmostEqual(uncertainty / (2.355 * self.result.params["sigma"].stderr), 1, places=9)
+        # a non-linear function: d(sigma^2) = 2 * sigma * d(sigma)
+        value, uncertainty = self.result.derive(lambda sigma: sigma**2)
+        self.assertEqual(value, self.values["sigma"]**2)
+        self.assertAlmostEqual(uncertainty / (2 * self.values["sigma"] * self.result.params["sigma"].stderr), 1, places=8)
+
+    def test_derive_two_parameters(self):
+        amplitude, sigma = self.values["amplitude"], self.values["sigma"]
+        varAmplitude, varSigma, covarAmplitudeSigma = self.covar["amplitude", "amplitude"], self.covar["sigma", "sigma"], self.covar["amplitude", "sigma"]
+        self.assertLess(self.result.correl[0, 2], -0.5)  # the amplitude and the sigma are correlated
+        cases = {"sum": (lambda amplitude, sigma: amplitude + sigma, amplitude + sigma, varAmplitude + varSigma + 2 * covarAmplitudeSigma),
+                 "difference": (lambda amplitude, sigma: amplitude - sigma, amplitude - sigma, varAmplitude + varSigma - 2 * covarAmplitudeSigma),
+                 "product": (lambda amplitude, sigma: amplitude * sigma, amplitude * sigma, sigma**2 * varAmplitude + amplitude**2 * varSigma + 2 * amplitude * sigma * covarAmplitudeSigma),
+                 "ratio": (lambda amplitude, sigma: amplitude / sigma, amplitude / sigma, varAmplitude / sigma**2 + amplitude**2 / sigma**4 * varSigma - 2 * amplitude / sigma**3 * covarAmplitudeSigma),
+                 "arguments in other order": (lambda sigma, amplitude: amplitude * sigma, amplitude * sigma, sigma**2 * varAmplitude + amplitude**2 * varSigma + 2 * amplitude * sigma * covarAmplitudeSigma)}
+        for caseName, (func, valueExpected, varianceExpected) in cases.items():
+            with self.subTest(case=caseName):
+                value, uncertainty = self.result.derive(func)
+                self.assertAlmostEqual(value, valueExpected, places=12)
+                self.assertAlmostEqual(uncertainty / np.sqrt(varianceExpected), 1, places=7)
+        # the integral of the Gaussian, amplitude * sigma * sqrt(2 * pi): the correlation makes its uncertainty smaller than without the correlation
+        _, uncertainty = self.result.derive(lambda amplitude, sigma: amplitude * sigma * np.sqrt(2 * np.pi))
+        self.assertLess(uncertainty, np.sqrt(2 * np.pi) * np.sqrt(sigma**2 * varAmplitude + amplitude**2 * varSigma))
+
+    def test_derive_all_parameters(self):
+        value, uncertainty = self.result.derive(lambda amplitude, center, sigma: amplitude + 2 * center - 3 * sigma)
+        weights = np.array([1, 2, -3])
+        self.assertAlmostEqual(value, self.values["amplitude"] + 2 * self.values["center"] - 3 * self.values["sigma"], places=12)
+        self.assertAlmostEqual(uncertainty / np.sqrt(weights @ self.result.covar @ weights), 1, places=7)
+
+    def test_derive_statistical(self):
+        """The spread of a derived quantity over many noise realisations agrees with the calculated uncertainty."""
+        results = [ft.fit(gauss1D, gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, self.pos.size), self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(300)]
+        derived = [result.derive(lambda amplitude, sigma: amplitude * sigma * np.sqrt(2 * np.pi)) for result in results]
+        self.assertAlmostEqual(np.std([value for value, _ in derived], ddof=1) / np.mean([uncertainty for _, uncertainty in derived]), 1, delta=0.15)
+
+    def test_derive_fixed(self):
+        result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": ft.fitParam(1.5, vary=False), "sigma": 4})
+        # a quantity depending only on a parameter which was not varied has no uncertainty
+        self.assertEqual(result.derive(lambda center: 2 * center), (3.0, 0.0))
+        # the fixed parameter does not contribute to the uncertainty
+        value, uncertainty = result.derive(lambda center, sigma: center + 2 * sigma)
+        self.assertAlmostEqual(value, 1.5 + 2 * result.bestValues["sigma"], places=12)
+        self.assertAlmostEqual(uncertainty / (2 * result.params["sigma"].stderr), 1, places=8)
+
+    def test_derive_at_limit(self):
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+        # the parameter on the limit is taken as fixed
+        value, uncertainty = result.derive(lambda amplitude: 2 * amplitude)
+        self.assertAlmostEqual(value, 13, places=8)
+        self.assertEqual(uncertainty, 0)
+        value, uncertainty = result.derive(lambda amplitude, sigma: amplitude + sigma)
+        self.assertAlmostEqual(uncertainty / result.params["sigma"].stderr, 1, places=8)
+
+    def test_derive_constant(self):
+        self.assertEqual(self.result.derive(lambda: 5), (5.0, 0.0))
+
+    def test_derive_array(self):
+        # a function returning an array gives arrays of the values and of the uncertainties
+        value, uncertainty = self.result.derive(lambda amplitude, sigma: np.array([[amplitude, sigma, 2.355 * sigma], [amplitude + sigma, 1.0, sigma**2]]))
+        self.assertEqual((value.shape, uncertainty.shape, value.dtype, uncertainty.dtype), ((2, 3), (2, 3), np.float64, np.float64))
+        amplitude, sigma = self.values["amplitude"], self.values["sigma"]
+        stderrAmplitude, stderrSigma = self.result.params["amplitude"].stderr, self.result.params["sigma"].stderr
+        np.testing.assert_allclose(value, [[amplitude, sigma, 2.355 * sigma], [amplitude + sigma, 1.0, sigma**2]], rtol=1E-12)
+        uncertaintySum = np.sqrt(self.covar["amplitude", "amplitude"] + self.covar["sigma", "sigma"] + 2 * self.covar["amplitude", "sigma"])
+        np.testing.assert_allclose(uncertainty, [[stderrAmplitude, stderrSigma, 2.355 * stderrSigma], [uncertaintySum, 0, 2 * sigma * stderrSigma]], rtol=1E-7, atol=1E-12)
+        # the model at given positions as a derived quantity has the same uncertainty as from evalStd
+        posCheck = np.array([0.0, 1.5, 4.0])
+        value, uncertainty = self.result.derive(lambda amplitude, center, sigma: gauss1D(posCheck, amplitude, center, sigma))
+        np.testing.assert_allclose(value, self.result.eval(posCheck), rtol=1E-12)
+        np.testing.assert_allclose(uncertainty, self.result.evalStd(posCheck), rtol=1E-12)
+
+    def test_derive_not_available(self):
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}, solverOptions={"max_nfev": 1})
+        value, uncertainty = result.derive(lambda sigma: 2.355 * sigma)
+        self.assertEqual(value, 2.355 * result.bestValues["sigma"])
+        self.assertTrue(np.isnan(uncertainty))
+        value, uncertainty = result.derive(lambda amplitude, sigma: np.array([amplitude, sigma]))
+        self.assertTrue(np.all(np.isfinite(value)) and np.all(np.isnan(uncertainty)) and uncertainty.shape == (2,))
+
+    def test_derive_invalid(self):
+        with self.assertRaises(TypeError):
+            self.result.derive("2.355 * sigma")  # type: ignore
+        with self.assertRaises(ValueError):
+            self.result.derive(lambda sigmaX: 2.355 * sigmaX)  # not a parameter of the model
+        with self.assertRaises(ValueError):
+            self.result.derive(lambda x, sigma: x * sigma)  # the position is not a parameter
+        with self.assertRaises(TypeError):
+            self.result.derive(lambda *values: sum(values))
+        with self.assertRaises(TypeError):
+            self.result.derive(lambda **values: values["sigma"])
+        with self.assertRaises(TypeError):
+            self.result.derive(lambda sigma: "wide")
+        with self.assertRaises(TypeError):
+            self.result.derive(lambda sigma: None)
+
+
+class test_fit_report(unittest.TestCase):
+
+    def setUp(self):
+        self.pos = np.linspace(-20, 20, 81)
+        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.params = {"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=1E-6)}
+        self.result = ft.fit(gauss1D, self.vec, self.pos, params=self.params)
+
+    def test_report(self):
+        report = self.result.report()
+        self.assertIsInstance(report, str)
+        lines = report.split("\n")
+        self.assertEqual(lines[0], "Fit of the model function 'gauss1D' with the method 'trf': converged")
+        self.assertEqual(lines[1].split(), ["message:"] + self.result.message.split())
+        self.assertEqual(lines[2].split(), ["data", "points", "used/all:", "81/81"])
+        self.assertEqual(lines[3].split(), ["varied", "parameters:", "3"])
+        self.assertEqual(lines[4].split(), ["model", "evaluations:", str(self.result.nFev)])
+        self.assertEqual(lines[5].split(), ["chi-square:", f"{self.result.chiSquare:.4g}"])
+        self.assertEqual(lines[6].split(), ["reduced", "chi-square:", f"{self.result.redChiSquare:.4g}"])
+        self.assertEqual(lines[7].strip(), "parameters:")
+        for line, (name, param) in zip(lines[8:11], self.result.params.items()):
+            self.assertEqual(line.split()[:5], [name, "=", f"{param.value:.6g}", "+/-", f"{param.stderr:.3g}"])
+            self.assertIn(f"start value {param.initValue:.6g}", line)
+        self.assertNotIn("limits", lines[8])
+        self.assertTrue(lines[10].endswith("limits [1e-06, inf]"))
+        self.assertEqual(lines[11].strip(), "correlations:")
+        self.assertEqual(lines[12].split(), ["amplitude,", "sigma", "=", f"{self.result.correl[0, 2]:.3f}"])
+        self.assertEqual(len(lines), 13)  # the correlations of the centre with the other parameters are below 0.1 and are not listed
+        # all the lines after the first one are indented
+        self.assertTrue(all(line.startswith("    ") for line in lines[1:]))
+
+    def test_report_used_points(self):
+        result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataRange=(1, None))
+        self.assertIn(f"data points used/all: {int((self.vec >= 1).sum())}/81", result.report())
+
+    def test_report_fixed_and_limits(self):
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": ft.fitParam(1.5, vary=False), "sigma": ft.fitParam(4, min=1E-6, max=100)})
+        lines = [line.strip() for line in result.report().split("\n")]
+        self.assertIn("amplitude = 6.5 (at the upper limit), start value 5, limits [-inf, 6.5]", lines)
+        self.assertIn("center    = 1.5 (fixed)", lines)
+        self.assertTrue(any(line.startswith("sigma     = ") and line.endswith("limits [1e-06, 100]") for line in lines))
+        self.assertNotIn("correlations:", lines)  # a single parameter with an uncertainty
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": ft.fitParam(1, min=0)})
+        self.assertIn("(at the lower limit), start value 1, limits [0, inf]", result.report())
+
+    def test_report_correlations(self):
+        # only the correlations of at least 0.1 are listed
+        result = ft.fit(gauss2D, _createSpotImg(noise=0.2), params=spotStart, dataRange=(5, None))
+        lines = [line.strip() for line in result.report().split("\n")]
+        correlations = [float(line.split("=")[1]) for line in lines[lines.index("correlations:") + 1:]]
+        correlationsAll = result.correl[np.triu_indices(6, k=1)]
+        self.assertTrue(0 < len(correlations) < len(correlationsAll))
+        self.assertTrue(all(abs(correlation) >= 0.1 for correlation in correlations))
+        self.assertEqual(len(correlations), int((np.abs(correlationsAll) >= 0.1).sum()))
+        # the correlations are sorted by the absolute value: a polynomial with strongly correlated coefficients
+        pos = np.linspace(1, 10, 40)
+        vec = 1 + 2 * pos + 0.5 * pos**2 + 0.1 * pos**3 + np.random.default_rng(0).normal(0, 0.5, pos.size)
+        result = ft.fit(lambda x, a, b, c, d: a + b * x + c * x**2 + d * x**3, vec, pos, params={"a": 0, "b": 1, "c": 1, "d": 1})
+        lines = [line.strip() for line in result.report().split("\n")]
+        pairs = [line.split("=")[0].strip() for line in lines[lines.index("correlations:") + 1:]]
+        correlations = [float(line.split("=")[1]) for line in lines[lines.index("correlations:") + 1:]]
+        self.assertEqual(len(correlations), 6)
+        self.assertEqual(correlations, sorted(correlations, key=lambda correlation: -abs(correlation)))
+        self.assertNotEqual(pairs, sorted(pairs))
+        self.assertEqual(pairs[0], "c, d")
+        self.assertEqual(correlations[0], round(result.correl[2, 3], 3))
+
+    def test_report_not_converged(self):
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, solverOptions={"max_nfev": 1})
+        report = result.report()
+        self.assertIn("NOT converged", report.split("\n")[0])
+        self.assertEqual(report.count("(uncertainty not calculated)"), 3)
+        self.assertNotIn("correlations:", report)
+
+    def test_report_lambda(self):
+        result = ft.fit(lambda x, a, b: a * x + b, 2 * self.pos + 1, self.pos, params={"a": 1, "b": 0})
+        self.assertIn("model function '<lambda>'", result.report())
+
+    def test_fit_displayInfo(self):
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="INFO") as logs:
+            result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, displayInfo=True)
+        self.assertEqual(len(logs.records), 1)
+        self.assertEqual(logs.records[0].levelname, "INFO")
+        self.assertEqual(logs.records[0].getMessage(), result.report())
+        with self.assertNoLogs(ft.Miscellaneous.fit._logger, level="INFO"):
+            ft.fit(gauss1D, self.vec, self.pos, params=self.params)
+            ft.fit(gauss1D, self.vec, self.pos, params=self.params, displayInfo=False)
+
+
 class test_fit_noConvergence(unittest.TestCase):
 
     def setUp(self):

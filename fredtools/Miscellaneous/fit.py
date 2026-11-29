@@ -260,7 +260,10 @@ class fitResult:
     The class holds the results of fitting a model function to data: the fitted
     parameters with their uncertainties, the statistics of the fit, the data and
     the fitted model in the format of the input data (numpy arrays or SimpleITK
-    images). The objects of this class are created by the `fit` function.
+    images). Its methods calculate the fitted model and its uncertainty at any
+    positions (`eval`, `evalStd`), quantities derived from the parameters
+    with their uncertainties (`derive`) and a text summary of the fit (`report`).
+    The objects of this class are created by the `fit` function.
 
     Attributes
     ----------
@@ -416,10 +419,14 @@ class fitResult:
         Raises
         ------
         TypeError
-            If `pos` is a vector SimpleITK image.
+            If `pos` is not an array of numbers, a tuple of such arrays or a SimpleITK image.
         ValueError
             If the number of the position arrays or the dimension of the image is different from the number
             of the position arguments of the model, or if the position arrays cannot be broadcast to a common shape.
+
+        See Also
+        --------
+        evalStd : calculate the standard deviation of the fitted model at given positions.
 
         Examples
         --------
@@ -431,17 +438,229 @@ class fitResult:
 
         >>> imgModel = result.eval(imgOther)
         """
+        if pos is None:
+            return self.bestFit
+        posArrs, shape, img = self._getPositions(pos)
+        return self._toInputFormat(self._model.evalGrid(posArrs, self.bestValues, shape=shape), img)
+
+    def evalStd(self, pos: ArrayLike | tuple[ArrayLike, ...] | SITKImage | None = None) -> Any:
+        """Calculate the standard deviation of the fitted model at given positions.
+
+        The method calculates the standard deviation, i.e. the uncertainty, of the fitted
+        model, which follows from the uncertainties of the fitted parameters and
+        the correlations between them, at the positions of the data points, at any
+        other positions or at the voxel centres of a SimpleITK image. It describes how
+        well the fitted curve or surface itself is known (often shown as a band around
+        the fitted curve), not the scatter of the single data points around it.
+
+        Parameters
+        ----------
+        pos : array_like, tuple of array_like, SimpleITK Image or None, optional
+            Positions at which the standard deviation is calculated, in the same form as in `eval`:
+            None for the positions of the data points, an array or a tuple of arrays for any
+            positions, or a SimpleITK image for the centres of its voxels. (def. None)
+
+        Returns
+        -------
+        numpy.array or SimpleITK Image
+            The standard deviation of the model, in the same form as the result of `eval` for the same `pos`.
+            All the values are NaN when the uncertainties of the parameters could not be calculated
+            (`covar` is None).
+
+        Raises
+        ------
+        TypeError
+            If `pos` is not an array of numbers, a tuple of such arrays or a SimpleITK image.
+        ValueError
+            If the number of the position arrays or the dimension of the image is different from the number
+            of the position arguments of the model, or if the position arrays cannot be broadcast to a common shape.
+
+        See Also
+        --------
+        eval : calculate the fitted model at given positions.
+        derive : calculate a quantity derived from the fitted parameters with its uncertainty.
+
+        Notes
+        -----
+        The standard deviation is calculated with the linear propagation of the covariance matrix of
+        the parameters, with the derivatives of the model over the parameters calculated numerically.
+        The parameters which were not varied or which ended on a limit do not contribute to it.
+
+        Examples
+        --------
+        Calculate the fitted model of a profile and its standard deviation on a fine grid of positions,
+        to plot the fitted curve with its uncertainty band:
+
+        >>> posFine = numpy.linspace(-20, 20, 401)
+        >>> model, modelStd = result.eval(posFine), result.evalStd(posFine)
+        >>> matplotlib.pyplot.plot(posFine, model)
+        >>> matplotlib.pyplot.fill_between(posFine, model - modelStd, model + modelStd, alpha=0.3)
+        """
+        import numpy as np
+
+        posArrs, shape, img = self._getPositions(pos)
+        posPoints = [np.broadcast_to(posArr, shape).reshape(-1) for posArr in posArrs]
+        std = self._getStd(lambda values: self._model.evalPoints(posPoints, values), list(self.params))
+        return self._toInputFormat(np.array(np.broadcast_to(std, (int(np.prod(shape, dtype=int)),))).reshape(shape), img)
+
+    def derive(self, func: Callable[..., Any]) -> tuple[Any, Any]:
+        """Calculate a quantity derived from the fitted parameters with its uncertainty.
+
+        The method calculates the value of a function of the fitted parameters,
+        e.g. the full width at half maximum from the sigma of a Gaussian or a ratio
+        of two parameters, and its uncertainty (one standard deviation), which follows
+        from the uncertainties of the parameters and the correlations between them.
+
+        Parameters
+        ----------
+        func : callable
+            Function calculating the quantity from the parameters. Its arguments must be named
+            as the parameters of the fitted model, and it can take any subset of them,
+            e.g. lambda sigma: 2.355 * sigma. It must return a number or an array of numbers.
+
+        Returns
+        -------
+        tuple
+            The value of the quantity and its uncertainty, as two floats or, when `func` returns
+            an array, as two float64 numpy arrays of the shape of the returned array. The uncertainty is NaN
+            when the uncertainties of the parameters could not be calculated (`covar` is None).
+
+        Raises
+        ------
+        TypeError
+            If `func` is not callable, its arguments cannot be recognised or it does not return numbers.
+        ValueError
+            If an argument of `func` is not a parameter of the fitted model.
+
+        See Also
+        --------
+        evalStd : calculate the standard deviation of the fitted model at given positions.
+
+        Notes
+        -----
+        The uncertainty is calculated with the linear propagation of the covariance matrix of
+        the parameters, with the derivatives of `func` over the parameters calculated numerically.
+        It is a good estimate when `func` is close to linear within the uncertainties of the parameters.
+        The parameters which were not varied or which ended on a limit do not contribute to it.
+
+        Examples
+        --------
+        The full width at half maximum of a fitted Gaussian with its uncertainty:
+
+        >>> result.derive(lambda sigma: 2.355 * sigma)
+        (5.876487797286922, 0.03657373795407146)
+
+        The ratio of the two widths of a fitted 2D Gaussian. The correlation between the two
+        parameters is taken into account:
+
+        >>> ratio, ratioError = result.derive(lambda sigmaX, sigmaY: sigmaX / sigmaY)
+        """
+        import inspect
+        import numpy as np
+
+        if not callable(func):
+            _raiseError(TypeError(f"The parameter 'func' must be callable. The object of type '{type(func)}' was given."))
+        try:
+            arguments = list(inspect.signature(func).parameters.values())
+        except (TypeError, ValueError):
+            arguments = None
+        if arguments is None or any(argument.kind in [inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD] for argument in arguments):
+            _raiseError(TypeError(f"The arguments of the function '{func}' cannot be recognised. Use a function with explicitly named arguments, named as the parameters of the fitted model."))
+        names = [argument.name for argument in arguments]
+        namesUnknown = [name for name in names if name not in self.params]
+        if namesUnknown:
+            _raiseError(ValueError(f"The argument(s) {namesUnknown} of the function are not parameters of the fitted model. The parameters of the fitted model are {list(self.params)}."))
+
+        def function(values: dict[str, float]) -> NDArray:
+            quantity = np.asarray(func(**{name: values[name] for name in names}))
+            if quantity.dtype.kind not in "iuf":
+                _raiseError(TypeError(f"The function must return a number or an array of real numbers but it returned an object of type '{type(quantity)}' with elements of type '{quantity.dtype}'."))
+            return quantity.astype(np.float64)
+
+        value = function(self.bestValues)
+        uncertainty = np.array(np.broadcast_to(self._getStd(lambda values: function(values).reshape(-1), names), (value.size,))).reshape(value.shape)
+        return (float(value), float(uncertainty)) if value.ndim == 0 else (value, uncertainty)
+
+    def report(self) -> str:
+        """Get a summary of the fit as a text.
+
+        The method prepares a readable summary of the fit: how the fit ended, the number
+        of the data points, the chi-square statistics, the fitted values of the parameters with
+        their uncertainties, start values and limits, and the correlations between the parameters.
+        The same text is logged by the `fit` function called with `displayInfo` equal to True.
+
+        Returns
+        -------
+        str
+            The summary of the fit. Only the correlations with the absolute value of at least 0.1 are listed.
+
+        Examples
+        --------
+        >>> print(result.report())
+        Fit of the model function 'gauss' with the method 'trf': converged
+            message:              `ftol` termination condition is satisfied.
+            data points used/all: 81/81
+            varied parameters:    3
+            model evaluations:    28
+            chi-square:           0.673
+            reduced chi-square:   0.008629
+            parameters:
+                amplitude = 7.09689 +/- 0.0383 (0.54%), start value 5
+                center    = 1.51582 +/- 0.0155 (1%), start value 0
+                sigma     = 2.49532 +/- 0.0155 (0.62%), start value 4, limits [1e-06, inf]
+            correlations:
+                amplitude, sigma = -0.577
+        """
+        import numpy as np
+
+        funcName = getattr(self.func, "__name__", type(self.func).__name__)
+        strReport = [f"Fit of the model function '{funcName}' with the method '{self.method}': " + ("converged" if self.success else "NOT converged"),
+                     f"message:              {self.message}",
+                     f"data points used/all: {self.nData}/{self._dataArr.size}",
+                     f"varied parameters:    {self.nVarys}",
+                     f"model evaluations:    {self.nFev}",
+                     f"chi-square:           {self.chiSquare:.4g}",
+                     f"reduced chi-square:   {self.redChiSquare:.4g}",
+                     "parameters:"]
+        nameWidth = max(len(name) for name in self.params)
+        for name, param in self.params.items():
+            strParam = f"    {name:<{nameWidth}} = {param.value:.6g}"
+            if not param.vary:
+                strParam += " (fixed)"
+            elif param.atLimit:
+                strParam += f" (at the {'lower' if abs(param.value - param.min) <= abs(param.max - param.value) else 'upper'} limit)"
+            elif np.isnan(param.stderr):
+                strParam += " (uncertainty not calculated)"
+            else:
+                strParam += f" +/- {param.stderr:.3g}" + (f" ({abs(param.stderr / param.value) * 100:.2g}%)" if param.value != 0 else "")
+            if param.vary:
+                strParam += f", start value {param.initValue:.6g}"
+                if np.isfinite(param.min) or np.isfinite(param.max):
+                    strParam += f", limits [{param.min:.6g}, {param.max:.6g}]"
+            strReport.append(strParam)
+        if self.correl is not None:
+            correlations = [(self.varNames[idx1], self.varNames[idx2], self.correl[idx1, idx2]) for idx1 in range(self.nVarys) for idx2 in range(idx1 + 1, self.nVarys)]
+            correlations = sorted([correlation for correlation in correlations if np.isfinite(correlation[2]) and abs(correlation[2]) >= 0.1], key=lambda correlation: -abs(correlation[2]))
+            if correlations:
+                strReport.append("correlations:")
+                pairWidth = max(len(f"{name1}, {name2}") for name1, name2, _ in correlations)
+                strReport.extend([f"    {name1 + ', ' + name2:<{pairWidth}} = {correlation:.3f}" for name1, name2, correlation in correlations])
+        return "\n    ".join(strReport)
+
+    def _getPositions(self, pos: Any) -> tuple[Sequence[NDArray], tuple[int, ...], SITKImage | None]:
+        """Get the position arrays, the shape to which they are broadcast and the image defining the output format (or None for an array),
+        for the positions given as None (the data points), as arrays or as a SimpleITK image."""
         import numpy as np
         import fredtools as ft
 
         if pos is None:
-            return self.bestFit
+            return self._posArrs, self._dataArr.shape, self._img
 
         if ft._imgTypeChecker.isSITK(pos):
             imgPos = cast(SITKImage, pos)
             if imgPos.GetDimension() != self._model.posNo:
                 _raiseError(ValueError(f"The image of dimension {imgPos.GetDimension()} was given but the model function has {self._model.posNo} position argument(s)."))
-            return self._toInputFormat(self._model.evalGrid(ft.getVoxelCentresGrid(imgPos), self.bestValues, shape=imgPos.GetSize()[::-1]), imgPos)
+            return ft.getVoxelCentresGrid(imgPos), imgPos.GetSize()[::-1], imgPos
 
         posArrs = _getPosArrs(pos, self._model.posNo)
         try:
@@ -450,12 +669,32 @@ class fitResult:
             shape = None
         if shape is None:
             _raiseError(ValueError(f"The position arrays of shapes {[posArr.shape for posArr in posArrs]} cannot be broadcast to a common shape."))
-        return self._model.evalGrid(posArrs, self.bestValues, shape=shape)
+        return posArrs, shape, None
+
+    def _getStd(self, function: Callable[[dict[str, float]], NDArray], names: Sequence[str]) -> NDArray:
+        """Calculate the standard deviation of a function of the parameters `names`, returning a one-dimensional array, with the linear
+        propagation of the covariance matrix. Only the varied parameters which did not end on a limit contribute to the uncertainty.
+        A single NaN is returned when the covariance matrix is not available, and a single zero when no parameter contributes."""
+        import numpy as np
+
+        if self.covar is None:
+            return np.array(np.nan)
+        namesFree = [name for name in self.varNames if name in names and not self.params[name].atLimit]
+        if not namesFree:
+            return np.array(0.0)
+        idxFree = [self.varNames.index(name) for name in namesFree]
+        covarFree = self.covar[np.ix_(idxFree, idxFree)]
+        valuesBest = self.bestValues
+        jacobian, _ = _getJacobian(lambda valuesFree: function({**valuesBest, **dict(zip(namesFree, [float(value) for value in valuesFree]))}),
+                                   np.array([valuesBest[name] for name in namesFree]),
+                                   np.array([self.params[name].min for name in namesFree], dtype=np.float64), np.array([self.params[name].max for name in namesFree], dtype=np.float64), central=True)
+        # variance as J C J^T for each element of the function result (a negative value can result only from rounding errors)
+        return np.sqrt(np.clip(np.einsum("ij,jk,ik->i", jacobian, covarFree, jacobian), 0, None))
 
 
 def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | tuple[ArrayLike, ...] | None = None, params: dict[str, Numeric | fitParam] | None = None,
         mask: ArrayLike | SITKImage | None = None, dataRange: Sequence[Numeric | None] | None = None, dataError: Numeric | ArrayLike | SITKImage | None = None,
-        absoluteError: bool = False, solverOptions: dict[str, Any] | None = None) -> fitResult:
+        absoluteError: bool = False, solverOptions: dict[str, Any] | None = None, displayInfo: bool = False) -> fitResult:
     """Fit a model function to data.
 
     The function fits a model function, defined by the user as an ordinary python
@@ -519,6 +758,8 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         Additional options given to `scipy.optimize.least_squares`, e.g. {"max_nfev": 1000}
         to change the maximum number of the model evaluations or {"loss": "soft_l1", "method": "trf"}
         for a fit less sensitive to outliers. (def. None)
+    displayInfo : bool, optional
+        Displays a summary of the function results. (def. False)
 
     Returns
     -------
@@ -905,6 +1146,11 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
             for name, stderr in zip([name for name, isAtLimit in zip(varNames, atLimit) if not isAtLimit], stderrVaried):
                 fitParams[name].stderr = float(stderr)
 
-    return fitResult(func=func, data=dataGiven, pos=posGiven, dataError=dataError, params=fitParams, varNames=varNames, covar=covar, correl=correl,
-                     chiSquare=chiSquare, redChiSquare=redChiSquare, nData=dataNo, nVarys=varNo, nFree=freeNo, nFev=fevNo, success=success, message=message, method=method,
-                     model=model, dataArr=dataArr, posArrs=posArrs, usedArr=usedArr, img=img)
+    result = fitResult(func=func, data=dataGiven, pos=posGiven, dataError=dataError, params=fitParams, varNames=varNames, covar=covar, correl=correl,
+                       chiSquare=chiSquare, redChiSquare=redChiSquare, nData=dataNo, nVarys=varNo, nFree=freeNo, nFev=fevNo, success=success, message=message, method=method,
+                       model=model, dataArr=dataArr, posArrs=posArrs, usedArr=usedArr, img=img)
+
+    if displayInfo:
+        _logger.info(result.report())
+
+    return result
