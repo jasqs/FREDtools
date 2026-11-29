@@ -3,6 +3,59 @@ from fredtools import getLogger
 _logger = getLogger(__name__)
 
 
+def raiseLogged(error: Exception) -> NoReturn:
+    """Log an error and raise it.
+
+    The function logs the message of an error at the ERROR level and raises the error.
+    It replaces the three lines: creating the error, logging it and raising it. The error
+    is logged as coming from the function in which the error is detected, with the logger
+    of the module of that function, exactly as if the error was logged in that function.
+    When the error is detected in a private helper, it is logged as coming from the function
+    which uses the helper, i.e. from the first calling function which is not private.
+    A function is private when its name, or the name of its class, starts with an underscore
+    (but not methods like __init__), or when it is defined inside another function
+    (including lambda functions).
+
+    Parameters
+    ----------
+    error : Exception
+        The error to be logged and raised, e.g. ValueError("The value must be positive.").
+
+    Raises
+    ------
+    Exception
+        The given error, always.
+
+    Examples
+    --------
+    >>> def getSquareRoot(value):
+    ...     if value < 0:
+    ...         fredtools._helper.raiseLogged(ValueError(f"The value must not be negative but {value} was given."))
+    ...     return value**0.5
+    >>> getSquareRoot(-1)
+    ERROR   : fredtools.someModule.getSquareRoot: The value must not be negative but -1 was given.
+    ValueError: The value must not be negative but -1 was given.
+    """
+    import inspect
+
+    def isPrivate(frame) -> bool:
+        namesPrivate = [name for name in frame.f_code.co_qualname.split(".") if name.startswith(("_", "<")) and not (name.startswith("__") and name.endswith("__"))]
+        return len(namesPrivate) > 0
+
+    # the calling function, or the first function not being private which called it, looking only at the functions of this package
+    frameCaller = getattr(inspect.currentframe(), "f_back", None)
+    frame, stacklevel = frameCaller, 2
+    frameLog, stacklevelLog = frameCaller, 2
+    while frame is not None and str(frame.f_globals.get("__name__", "")).split(".")[0] == __name__.split(".")[0]:
+        if not isPrivate(frame):
+            frameLog, stacklevelLog = frame, stacklevel
+            break
+        frame, stacklevel = frame.f_back, stacklevel + 1
+
+    getLogger(str(frameLog.f_globals.get("__name__", __name__)) if frameLog is not None else __name__).error(error, stacklevel=stacklevelLog)
+    raise error
+
+
 def setSITKInterpolator(interpolation: Literal['linear', 'nearest', 'spline'] = "linear", splineOrder:  Annotated[int, Field(strict=True, ge=1, le=5)] = 3) -> int:
     """Set SimpleITK interpolator for interpolation method.
 

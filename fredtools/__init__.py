@@ -19,7 +19,7 @@ from . import _logger
 from . import ImgAnalyse
 from .ImgAnalyse import _imgTypeChecker
 from .ImgAnalyse.dvhAnalyse import (getDVHMask, getDVHStruct)
-from .ImgAnalyse.imgAnalyse import (getExtent, getSize, getImageCenter, getMassCenter, getMaxPosition, getMinPosition, getVoxelCentres, getVoxelEdges, getVoxelPhysicalPoints, getExtMpl, pos, arr, vec, isPointInside, getStatistics, getIntegral, getStructVolume, compareImg, compareImgFoR, compareImgFoROverlap)
+from .ImgAnalyse.imgAnalyse import (getExtent, getSize, getImageCenter, getMassCenter, getMaxPosition, getMinPosition, getVoxelCentres, getVoxelEdges, getVoxelPhysicalPoints, getVoxelCentresGrid, getExtMpl, pos, arr, vec, isPointInside, getStatistics, getIntegral, getStructVolume, compareImg, compareImgFoR, compareImgFoROverlap)
 from .ImgAnalyse.imgDisplay import (showSlice, showSlices)
 from .ImgAnalyse.imgInfo import (displayImageInfo)
 from .ImgAnalyse.imgTransformCoordinates import (transformIndexToPhysicalPoint, transformContinuousIndexToPhysicalPoint, transformPhysicalPointToIndex, transformPhysicalPointToContinuousIndex)
@@ -42,6 +42,8 @@ from .ImgManipulate.inmManipulate import (inmSumVec, inmSumImg)
 
 from . import Miscellaneous
 from .Miscellaneous.landauVavilovGauss import (pdfLandau, pdfLandauGauss, fitLandau, fitLandauGauss, pdfVavilov, fitVavilov)
+from .Miscellaneous.fit import (fit, fitParam, fitResult)
+from .Miscellaneous.fitModels import (modelGauss1D, modelGauss2D, modelPolynomial, guessGauss1D, guessGauss2D, guessPolynomial)
 from .Miscellaneous.miscellaneous import (mergePDF, getHistogram, sigma2fwhm, fwhm2sigma, wrapAngle, roundToMultiple, getLineFromFile, getCPUNo, re_number)
 from .Miscellaneous.dicom_uid import (getSOPInstanceUID, getFrameOfReferenceUID, getRNReferencedStructureSetUID, getRSReferencedImageUIDs, getRDReferencedPlanUID,
                                       checkUID_RNtoRS, checkUID_RStoCT, checkUID_RNtoRD, getDicomsInfo, sortDicomsFromInfo, matchDicomsByUID)

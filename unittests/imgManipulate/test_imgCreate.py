@@ -105,6 +105,36 @@ class test_CreateImgFromFunction(unittest.TestCase):
         for index in np.ndindex(*self.img.GetSize()):
             np.testing.assert_allclose(voxelPositions[index[::-1]], self.img.TransformIndexToPhysicalPoint(index), rtol=0, atol=1e-12)
 
+    def test_createImgFromFunction_voxel_positions(self):
+        """The positions given to the function are those of getVoxelCentresGrid and are equal to the positions calculated
+        with the formula origin + direction * spacing * index, summed in the order of the index axes."""
+        from scipy.spatial.transform import Rotation
+        imgRotated = sitk.Image(self.img)
+        imgRotated.SetDirection(Rotation.from_euler("xyz", [20, -35, 50], degrees=True).as_matrix().flatten())
+        for imgName, img in {"plain": self.img, "rotated": imgRotated}.items():
+            with self.subTest(img=imgName):
+                indexToPhysicalPoint = np.array(img.GetDirection()).reshape(3, 3) * np.array(img.GetSpacing())
+                voxelIndices = np.indices(img.GetSize()[::-1], dtype=np.float64, sparse=True)[::-1]
+                for axis in range(3):
+                    expected = img.GetOrigin()[axis]
+                    for indexAxis in range(3):
+                        expected = expected + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
+                    imgAxis = ft.createImgFromFunction(img, lambda x, y, z, axis=axis: [x, y, z][axis])
+                    self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgAxis), np.broadcast_to(expected, img.GetSize()[::-1])))
+                    self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgAxis), ft.getVoxelCentresGrid(img)[axis]))
+
+    def test_createImgFromFunction_readonly_positions(self):
+        """The positions given to the function are read-only and cannot be modified in place."""
+        def modifyInPlace(x, y, z):
+            x += 1
+            return x
+
+        with self.assertRaises(ValueError):
+            ft.createImgFromFunction(self.img, modifyInPlace)
+        # a function not modifying its arguments in place works
+        imgOut = ft.createImgFromFunction(self.img, lambda x, y, z: x + 1)
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgOut), ft.getVoxelCentresGrid(self.img)[0] + 1))
+
     def test_createImgFromFunction_2D(self):
         img = ft.createImg(size=[5, 6], spacing=[0.5, 0.25], origin=[-1.25, 0.375], dtype="float64")
         imgOut = ft.createImgFromFunction(img, lambda x, y: x - 2 * y)

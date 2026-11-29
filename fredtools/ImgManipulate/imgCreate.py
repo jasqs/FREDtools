@@ -110,10 +110,10 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
     and function(x, y) for 2D images. Only the frame of reference and the pixel type
     of `img` are used and its values are ignored.
 
-    The positions of the voxel centres are calculated in float64 precision with the
-    same formula as in SimpleITK, i.e. origin + direction * spacing * index, therefore,
-    they are equal to the positions given by `getVoxelCentres` or by the SimpleITK
-    `TransformIndexToPhysicalPoint` function.
+    The positions of the voxel centres are taken from `getVoxelCentresGrid`. They are
+    calculated in float64 precision with the same formula as in SimpleITK, i.e.
+    origin + direction * spacing * index, therefore, they are equal to the positions
+    given by `getVoxelCentres` or by the SimpleITK `TransformIndexToPhysicalPoint` function.
 
     Parameters
     ----------
@@ -122,7 +122,8 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
     function : callable
         A function of 2 or 3 arguments, for 2D or 3D images, respectively. Each argument
         is a float64 numpy array with the voxel centre positions along an axis (x, y, z),
-        of the numpy shape of the image, i.e. (nz, ny, nx) for 3D images. The function
+        of the numpy shape of the image, i.e. (nz, ny, nx) for 3D images. The arrays are
+        read-only, therefore, the function must not modify them in place. The function
         must return an array of the same shape or an array that can be broadcast to it,
         e.g. a scalar, which gives a constant image.
     displayInfo : bool, optional
@@ -149,6 +150,7 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
         createImg : create an empty image.
         mapStructToImg : mapping a structure to an image to create a mask.
         getVoxelCentres : get voxel centres.
+        getVoxelCentresGrid : get physical positions of voxel centres as a grid.
 
     Notes
     -----
@@ -191,18 +193,8 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
         _logger.error(error)
         raise error
 
-    # calculate the voxel centre positions in the same way as ITK, i.e. for each axis i:
-    # point[i] = origin[i] + sum_j direction[i, j] * spacing[j] * index[j], summed in the same order,
-    # so that the positions are the same as from the SimpleITK TransformIndexToPhysicalPoint function
-    dim = img.GetDimension()
-    indexToPhysicalPoint = np.array(img.GetDirection()).reshape(dim, dim) * np.array(img.GetSpacing())
-    voxelIndices = np.indices(img.GetSize()[::-1], dtype=np.float64, sparse=True)[::-1]  # voxelIndices[0] is the X index
-    voxelCentres = []
-    for axis in range(dim):
-        voxelCentresAxis = img.GetOrigin()[axis]
-        for indexAxis in range(dim):
-            voxelCentresAxis = voxelCentresAxis + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
-        voxelCentres.append(voxelCentresAxis)
+    # get the voxel centre positions, equal to those from the SimpleITK TransformIndexToPhysicalPoint function
+    voxelCentres = ft.getVoxelCentresGrid(img)
 
     # evaluate the function at the voxel centres
     arr = np.asarray(function(*voxelCentres), dtype=np.float64)

@@ -24,6 +24,8 @@ Image analysis
 
 .. autofunction:: fredtools.getVoxelPhysicalPoints
 
+.. autofunction:: fredtools.getVoxelCentresGrid
+
 .. autofunction:: fredtools.getExtMpl
 
 .. autofunction:: fredtools.isPointInside
