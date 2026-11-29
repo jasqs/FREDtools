@@ -310,7 +310,7 @@ class test_guessGauss1D(unittest.TestCase):
 class test_fitModels_logging(unittest.TestCase):
 
     def test_invalid_logged(self):
-        """The errors are logged as coming from the function called by the user, with the logger of its module."""
+        """The errors are logged as coming from the function in which they are detected (or which uses a private function detecting them), with the logger of its module."""
         pos = np.linspace(-20, 20, 81)
         vec = gauss1D(pos, 7.0, 1.5, 2.5)
         cases = {"modelPolynomial": lambda: ft.modelPolynomial(-1),
@@ -318,7 +318,7 @@ class test_fitModels_logging(unittest.TestCase):
                  "guessGauss1D (data)": lambda: ft.guessGauss1D("data", pos),  # raised in a private function of the fit module
                  "guessGauss2D": lambda: ft.guessGauss2D(vec, pos),
                  "guessPolynomial": lambda: ft.guessPolynomial(vec[:3], pos[:3], 3),
-                 "guessPolynomial (degree)": lambda: ft.guessPolynomial(vec, pos, 1.5)}
+                 "modelPolynomial (called by guessPolynomial)": lambda: ft.guessPolynomial(vec, pos, 1.5)}
         for caseName, function in cases.items():
             with self.subTest(case=caseName):
                 with self.assertLogs("fredtools.Miscellaneous.fitModels", level="ERROR") as logs, self.assertRaises((TypeError, ValueError)):

@@ -1315,7 +1315,7 @@ class test_fit_invalid(unittest.TestCase):
             ft.fit(lambda x, a, b: a * x + 1 / 0, self.vec, self.pos, params={"a": 1, "b": 1})
 
     def test_fit_invalid_logged(self):
-        """The errors are logged as coming from the function called by the user."""
+        """The errors are logged as coming from the function in which they are detected (or which uses a private function detecting them)."""
         cases = {"fit": lambda: ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0}),  # raised in the function itself
                  "fit (data)": lambda: ft.fit(gauss1D, "data", self.pos, params=self.params),  # raised in a private function
                  "fit (param)": lambda: ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=5)}),  # raised in a private method

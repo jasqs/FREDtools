@@ -1,26 +1,11 @@
 from fredtools._typing import *
-from typing import NoReturn
 from fredtools import getLogger
+from fredtools._helper import raiseError
 _logger = getLogger(__name__)
 
 
 class _ModelEvaluationError(Exception):
     """Raised inside the fit when the model function fails or returns non-finite values for the tested parameter values."""
-
-
-def _raiseError(error: Exception) -> NoReturn:
-    """Log the error and raise it. The error is logged as coming from the function called by the user, i.e. from the outermost
-    public function or method of the fitting modules in the chain of the calls, with the logger of its module."""
-    import inspect
-
-    frame, stacklevel = inspect.currentframe(), 1
-    frameUser, stacklevelUser = frame, stacklevel
-    while frame is not None and str(frame.f_globals.get("__name__", "")).startswith(__name__):
-        if not frame.f_code.co_name.startswith(("_", "<")):
-            frameUser, stacklevelUser = frame, stacklevel
-        frame, stacklevel = frame.f_back, stacklevel + 1
-    getLogger(frameUser.f_globals.get("__name__", __name__) if frameUser is not None else __name__).error(error, stacklevel=stacklevelUser)
-    raise error
 
 
 class fitParam:
@@ -112,16 +97,16 @@ class fitParam:
         for attrName in ["value", "min", "max"]:
             attr = getattr(self, attrName)
             if isinstance(attr, (bool, np.bool_)) or not isinstance(attr, (int, float, np.integer, np.floating)):
-                _raiseError(TypeError(f"The '{attrName}' of the parameter '{name}' must be a number but '{attr}' of type '{type(attr)}' was given."))
+                raiseError(TypeError(f"The '{attrName}' of the parameter '{name}' must be a number but '{attr}' of type '{type(attr)}' was given."))
         if not isinstance(self.vary, (bool, np.bool_)):
-            _raiseError(TypeError(f"The 'vary' of the parameter '{name}' must be a boolean but '{self.vary}' of type '{type(self.vary)}' was given."))
+            raiseError(TypeError(f"The 'vary' of the parameter '{name}' must be a boolean but '{self.vary}' of type '{type(self.vary)}' was given."))
         value, minValue, maxValue = float(self.value), float(self.min), float(self.max)
         if not np.isfinite(value):
-            _raiseError(ValueError(f"The value of the parameter '{name}' must be finite but {value} was given."))
+            raiseError(ValueError(f"The value of the parameter '{name}' must be finite but {value} was given."))
         if np.isnan(minValue) or np.isnan(maxValue) or not minValue < maxValue:
-            _raiseError(ValueError(f"The lower limit of the parameter '{name}' must be smaller than the upper limit but the limits [{minValue}, {maxValue}] were given."))
+            raiseError(ValueError(f"The lower limit of the parameter '{name}' must be smaller than the upper limit but the limits [{minValue}, {maxValue}] were given."))
         if not minValue <= value <= maxValue:
-            _raiseError(ValueError(f"The value {value} of the parameter '{name}' is outside its limits [{minValue}, {maxValue}]."))
+            raiseError(ValueError(f"The value {value} of the parameter '{name}' is outside its limits [{minValue}, {maxValue}]."))
         return fitParam(value, min=minValue, max=maxValue, vary=bool(self.vary))
 
 
@@ -132,16 +117,16 @@ class _model:
         import inspect
 
         if not callable(func):
-            _raiseError(TypeError(f"The parameter 'func' must be callable. The object of type '{type(func)}' was given."))
+            raiseError(TypeError(f"The parameter 'func' must be callable. The object of type '{type(func)}' was given."))
         try:
             arguments = list(inspect.signature(func).parameters.values())
         except (TypeError, ValueError):
             arguments = None
         if arguments is None:
-            _raiseError(TypeError(f"The arguments of the model function '{func}' cannot be recognised. Use a function defined with 'def' or 'lambda', with explicitly named arguments."))
+            raiseError(TypeError(f"The arguments of the model function '{func}' cannot be recognised. Use a function defined with 'def' or 'lambda', with explicitly named arguments."))
         for argument in arguments:
             if argument.kind in [inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD]:
-                _raiseError(TypeError(f"The model function must have explicitly named arguments but '{func}' takes '*{argument.name}' or '**{argument.name}'. "
+                raiseError(TypeError(f"The model function must have explicitly named arguments but '{func}' takes '*{argument.name}' or '**{argument.name}'. "
                                       "Wrap it in a function defined with 'def' or 'lambda' with the positions and the parameters as named arguments."))
         self.func = func
         self.arguments = arguments
@@ -153,10 +138,10 @@ class _model:
         import inspect
 
         if len(self.arguments) < posNo + 1:
-            _raiseError(ValueError(f"The model function must have {posNo} position argument(s) followed by at least one parameter but it has only {len(self.arguments)} argument(s): {[argument.name for argument in self.arguments]}."))
+            raiseError(ValueError(f"The model function must have {posNo} position argument(s) followed by at least one parameter but it has only {len(self.arguments)} argument(s): {[argument.name for argument in self.arguments]}."))
         for argument in self.arguments[:posNo]:
             if argument.kind == inspect.Parameter.KEYWORD_ONLY:
-                _raiseError(TypeError(f"The first {posNo} argument(s) of the model function are the positions and cannot be keyword-only arguments but '{argument.name}' is."))
+                raiseError(TypeError(f"The first {posNo} argument(s) of the model function are the positions and cannot be keyword-only arguments but '{argument.name}' is."))
         self.posNo = posNo
         self.paramNames = [argument.name for argument in self.arguments[posNo:]]
         self._paramNamesKeyword = [argument.name for argument in self.arguments[posNo:] if argument.kind == inspect.Parameter.KEYWORD_ONLY]
@@ -178,7 +163,7 @@ class _model:
             # a model can return a single value for all points (e.g. a constant)
             modelValues = np.broadcast_to(modelValues, posPoints[0].shape)
         except (TypeError, ValueError):
-            _raiseError(ValueError(f"The model function must return an array of numbers of the shape of its position arguments {posPoints[0].shape} "
+            raiseError(ValueError(f"The model function must return an array of numbers of the shape of its position arguments {posPoints[0].shape} "
                                    f"(or a single number) but it returned an object of type '{type(modelValues)}' and shape {np.shape(modelValues)}."))
         return modelValues
 
@@ -200,7 +185,7 @@ def _getFloatArr(values: Any, description: str) -> NDArray:
     except (TypeError, ValueError):
         arr = np.array(None)
     if arr.dtype.kind not in "iuf":
-        _raiseError(TypeError(f"The {description} must be given as an array of real numbers but an object of type '{type(values)}' was given."))
+        raiseError(TypeError(f"The {description} must be given as an array of real numbers but an object of type '{type(values)}' was given."))
     return arr.astype(np.float64, copy=False)
 
 
@@ -208,7 +193,7 @@ def _getPosArrs(pos: Any, posNo: int | None = None) -> tuple[NDArray, ...]:
     """Convert the positions given as a single array or as a tuple of arrays to a tuple of float64 arrays."""
     posArrs = tuple(_getFloatArr(posAxis, "positions (a single array or, for more than one position argument of the model function, a tuple of arrays)") for posAxis in (pos if isinstance(pos, tuple) else (pos,)))
     if posNo is not None and len(posArrs) != posNo:
-        _raiseError(ValueError(f"The model function has {posNo} position argument(s) but {len(posArrs)} position array(s) were given. Several position arrays must be given as a tuple."))
+        raiseError(ValueError(f"The model function has {posNo} position argument(s) but {len(posArrs)} position array(s) were given. Several position arrays must be given as a tuple."))
     return posArrs
 
 
@@ -568,22 +553,22 @@ class fitResult:
         import numpy as np
 
         if not callable(func):
-            _raiseError(TypeError(f"The parameter 'func' must be callable. The object of type '{type(func)}' was given."))
+            raiseError(TypeError(f"The parameter 'func' must be callable. The object of type '{type(func)}' was given."))
         try:
             arguments = list(inspect.signature(func).parameters.values())
         except (TypeError, ValueError):
             arguments = None
         if arguments is None or any(argument.kind in [inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD] for argument in arguments):
-            _raiseError(TypeError(f"The arguments of the function '{func}' cannot be recognised. Use a function with explicitly named arguments, named as the parameters of the fitted model."))
+            raiseError(TypeError(f"The arguments of the function '{func}' cannot be recognised. Use a function with explicitly named arguments, named as the parameters of the fitted model."))
         names = [argument.name for argument in arguments]
         namesUnknown = [name for name in names if name not in self.params]
         if namesUnknown:
-            _raiseError(ValueError(f"The argument(s) {namesUnknown} of the function are not parameters of the fitted model. The parameters of the fitted model are {list(self.params)}."))
+            raiseError(ValueError(f"The argument(s) {namesUnknown} of the function are not parameters of the fitted model. The parameters of the fitted model are {list(self.params)}."))
 
         def _function(values: dict[str, float]) -> NDArray:
             quantity = np.asarray(func(**{name: values[name] for name in names}))
             if quantity.dtype.kind not in "iuf":
-                _raiseError(TypeError(f"The function must return a number or an array of real numbers but it returned an object of type '{type(quantity)}' with elements of type '{quantity.dtype}'."))
+                raiseError(TypeError(f"The function must return a number or an array of real numbers but it returned an object of type '{type(quantity)}' with elements of type '{quantity.dtype}'."))
             return quantity.astype(np.float64)
 
         value = _function(self.bestValues)
@@ -668,7 +653,7 @@ class fitResult:
         if ft._imgTypeChecker.isSITK(pos):
             imgPos = cast(SITKImage, pos)
             if imgPos.GetDimension() != self._model.posNo:
-                _raiseError(ValueError(f"The image of dimension {imgPos.GetDimension()} was given but the model function has {self._model.posNo} position argument(s)."))
+                raiseError(ValueError(f"The image of dimension {imgPos.GetDimension()} was given but the model function has {self._model.posNo} position argument(s)."))
             return ft.getVoxelCentresGrid(imgPos), imgPos.GetSize()[::-1], imgPos
 
         posArrs = _getPosArrs(pos, self._model.posNo)
@@ -677,7 +662,7 @@ class fitResult:
         except ValueError:
             shape = None
         if shape is None:
-            _raiseError(ValueError(f"The position arrays of shapes {[posArr.shape for posArr in posArrs]} cannot be broadcast to a common shape."))
+            raiseError(ValueError(f"The position arrays of shapes {[posArr.shape for posArr in posArrs]} cannot be broadcast to a common shape."))
         return posArrs, shape, None
 
     def _getStd(self, function: Callable[[dict[str, float]], NDArray], names: Sequence[str]) -> NDArray:
@@ -718,9 +703,9 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
     if ft._imgTypeChecker.isSITK(data):
         img = cast(SITKImage, data)
         if ft._imgTypeChecker.isSITK_vector(img) or ("label" in img.GetPixelIDTypeAsString()):
-            _raiseError(TypeError(f"Only scalar images are supported. The image of type '{img.GetPixelIDTypeAsString()}' was given."))
+            raiseError(TypeError(f"Only scalar images are supported. The image of type '{img.GetPixelIDTypeAsString()}' was given."))
         if pos is not None:
-            _raiseError(ValueError("The parameter 'pos' must be None when the data is a SimpleITK image, because the positions are the voxel centres of the image."))
+            raiseError(ValueError("The parameter 'pos' must be None when the data is a SimpleITK image, because the positions are the voxel centres of the image."))
         dataArr = sitk.GetArrayFromImage(img).astype(np.float64)
         posArrs = ft.getVoxelCentresGrid(img)
         dataGiven: Any = img
@@ -729,11 +714,11 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
         maskArr = None
         if mask is not None:
             if not ft._imgTypeChecker.isSITK(mask):
-                _raiseError(TypeError(f"The mask must be a SimpleITK image when the data is a SimpleITK image but an object of type '{type(mask)}' was given."))
+                raiseError(TypeError(f"The mask must be a SimpleITK image when the data is a SimpleITK image but an object of type '{type(mask)}' was given."))
             imgMask = cast(SITKImage, mask)
             ft._imgTypeChecker.isSITK_maskBinary(imgMask, raiseError=True)
             if not ft.compareImgFoR(img, imgMask):
-                _raiseError(ValueError("The mask must have the same frame of reference (size, origin, spacing and direction) as the data image."))
+                raiseError(ValueError("The mask must have the same frame of reference (size, origin, spacing and direction) as the data image."))
             maskArr = sitk.GetArrayFromImage(imgMask).astype(bool)
 
         errorArr = None
@@ -741,29 +726,29 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
             if ft._imgTypeChecker.isSITK(dataError):
                 imgError = cast(SITKImage, dataError)
                 if ft._imgTypeChecker.isSITK_vector(imgError) or ("label" in imgError.GetPixelIDTypeAsString()):
-                    _raiseError(TypeError(f"Only scalar images are supported as the data uncertainties. The image of type '{imgError.GetPixelIDTypeAsString()}' was given."))
+                    raiseError(TypeError(f"Only scalar images are supported as the data uncertainties. The image of type '{imgError.GetPixelIDTypeAsString()}' was given."))
                 if not ft.compareImgFoR(img, imgError):
-                    _raiseError(ValueError("The image of the data uncertainties must have the same frame of reference (size, origin, spacing and direction) as the data image."))
+                    raiseError(ValueError("The image of the data uncertainties must have the same frame of reference (size, origin, spacing and direction) as the data image."))
                 errorArr = sitk.GetArrayFromImage(imgError).astype(np.float64)
             elif isinstance(dataError, (int, float, np.integer, np.floating)) and not isinstance(dataError, (bool, np.bool_)):
                 errorArr = np.full(dataArr.shape, float(dataError))
             else:
-                _raiseError(TypeError(f"The data uncertainties must be a number or a SimpleITK image when the data is a SimpleITK image but an object of type '{type(dataError)}' was given."))
+                raiseError(TypeError(f"The data uncertainties must be a number or a SimpleITK image when the data is a SimpleITK image but an object of type '{type(dataError)}' was given."))
     else:
         for argumentName, argument in {"mask": mask, "dataError": dataError}.items():
             if ft._imgTypeChecker.isSITK(argument):
-                _raiseError(TypeError(f"The parameter '{argumentName}' cannot be a SimpleITK image when the data is an array."))
+                raiseError(TypeError(f"The parameter '{argumentName}' cannot be a SimpleITK image when the data is an array."))
         dataArr = _getFloatArr(data, "data (or a SimpleITK image)")
         if dataArr.ndim == 0 or dataArr.size == 0:
-            _raiseError(ValueError(f"The data must be an array with at least one dimension and one element but an array of shape {dataArr.shape} was given."))
+            raiseError(ValueError(f"The data must be an array with at least one dimension and one element but an array of shape {dataArr.shape} was given."))
         if pos is None:
-            _raiseError(ValueError("The parameter 'pos' with the positions of the data points is required when the data is an array."))
+            raiseError(ValueError("The parameter 'pos' with the positions of the data points is required when the data is an array."))
         posArrs = _getPosArrs(pos)
         for posArr in posArrs:
             try:
                 np.broadcast_to(posArr, dataArr.shape)
             except ValueError:
-                _raiseError(ValueError(f"The position array of shape {posArr.shape} cannot be broadcast to the shape of the data {dataArr.shape}. Several position arrays must be given as a tuple."))
+                raiseError(ValueError(f"The position array of shape {posArr.shape} cannot be broadcast to the shape of the data {dataArr.shape}. Several position arrays must be given as a tuple."))
         dataGiven = dataArr
         posGiven = posArrs if isinstance(pos, tuple) else posArrs[0]
 
@@ -772,10 +757,10 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
             maskArr = np.asarray(mask)
             if maskArr.dtype != bool:
                 if not (np.issubdtype(maskArr.dtype, np.number) and np.all((maskArr == 0) | (maskArr == 1))):
-                    _raiseError(TypeError("The mask must be a boolean array or an array with values 0 and 1 only."))
+                    raiseError(TypeError("The mask must be a boolean array or an array with values 0 and 1 only."))
                 maskArr = maskArr.astype(bool)
             if maskArr.shape != dataArr.shape:
-                _raiseError(ValueError(f"The mask of shape {maskArr.shape} must have the same shape as the data {dataArr.shape}."))
+                raiseError(ValueError(f"The mask of shape {maskArr.shape} must have the same shape as the data {dataArr.shape}."))
 
         errorArr = None
         if dataError is not None:
@@ -783,7 +768,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
             try:
                 errorArr = np.array(np.broadcast_to(errorArr, dataArr.shape))
             except ValueError:
-                _raiseError(ValueError(f"The data uncertainties of shape {errorArr.shape} must be a single number or an array of the shape of the data {dataArr.shape}."))
+                raiseError(ValueError(f"The data uncertainties of shape {errorArr.shape} must be a single number or an array of the shape of the data {dataArr.shape}."))
 
     rangeMin, rangeMax = None, None
     if dataRange is not None:
@@ -792,9 +777,9 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
             rangeMin = None if rangeMin is None else float(rangeMin)
             rangeMax = None if rangeMax is None else float(rangeMax)
         except (TypeError, ValueError):
-            _raiseError(ValueError(f"The parameter 'dataRange' must be a sequence of two values (min, max), each a number or None, but '{dataRange}' was given."))
+            raiseError(ValueError(f"The parameter 'dataRange' must be a sequence of two values (min, max), each a number or None, but '{dataRange}' was given."))
         if (rangeMin is not None and np.isnan(rangeMin)) or (rangeMax is not None and np.isnan(rangeMax)) or (rangeMin is not None and rangeMax is not None and rangeMin > rangeMax):
-            _raiseError(ValueError(f"The parameter 'dataRange' must be (min, max) with min not larger than max but '{dataRange}' was given."))
+            raiseError(ValueError(f"The parameter 'dataRange' must be (min, max) with min not larger than max but '{dataRange}' was given."))
 
     # ---------- data points used in the fit ----------
     usedArr = np.isfinite(dataArr)
@@ -996,7 +981,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
 
     # ---------- data, positions, mask, uncertainties of the data and the data points used in the fit ----------
     if absoluteError and dataError is None:
-        _raiseError(ValueError("The parameter 'absoluteError' can be True only when the uncertainties of the data are given with 'dataError'."))
+        raiseError(ValueError("The parameter 'absoluteError' can be True only when the uncertainties of the data are given with 'dataError'."))
     dataPrepared = _getData(data, pos, mask, dataRange, dataError)
     img, dataArr, posArrs, errorArr, usedArr = dataPrepared["img"], dataPrepared["dataArr"], dataPrepared["posArrs"], dataPrepared["errorArr"], dataPrepared["usedArr"]
     dataGiven, posGiven = dataPrepared["dataGiven"], dataPrepared["posGiven"]
@@ -1007,28 +992,28 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     if params is None:
         params = {}
     if not isinstance(params, dict):
-        _raiseError(TypeError(f"The parameter 'params' must be a dictionary of the parameter names and their start values or fitParam objects but an object of type '{type(params)}' was given."))
+        raiseError(TypeError(f"The parameter 'params' must be a dictionary of the parameter names and their start values or fitParam objects but an object of type '{type(params)}' was given."))
     paramNamesUnknown = [name for name in params if name not in model.paramNames]
     if paramNamesUnknown:
-        _raiseError(ValueError(f"The parameter(s) {paramNamesUnknown} are not arguments of the model function. The parameters of the model function are {model.paramNames}."))
+        raiseError(ValueError(f"The parameter(s) {paramNamesUnknown} are not arguments of the model function. The parameters of the model function are {model.paramNames}."))
     paramDefaults = model.getParamDefaults()
     fitParams: dict[str, fitParam] = {}
     for name in model.paramNames:
         if name not in params and name not in paramDefaults:
-            _raiseError(ValueError(f"The start value of the parameter '{name}' is missing. Give it in 'params' or as a default value of the argument of the model function."))
+            raiseError(ValueError(f"The start value of the parameter '{name}' is missing. Give it in 'params' or as a default value of the argument of the model function."))
         param: Any = params[name] if name in params else paramDefaults[name]
         if not isinstance(param, fitParam):
             if isinstance(param, (bool, np.bool_)) or not isinstance(param, (int, float, np.integer, np.floating)):
-                _raiseError(TypeError(f"The parameter '{name}' must be given as a number or a fitParam object but '{param}' of type '{type(param)}' was given."))
+                raiseError(TypeError(f"The parameter '{name}' must be given as a number or a fitParam object but '{param}' of type '{type(param)}' was given."))
             param = fitParam(param)
         fitParams[name] = param._copyValidated(name)
         fitParams[name].initValue = float(fitParams[name].value)
     varNames = tuple(name for name, param in fitParams.items() if param.vary)
     varNo = len(varNames)
     if varNo == 0:
-        _raiseError(ValueError("At least one parameter must be varied in the fit."))
+        raiseError(ValueError("At least one parameter must be varied in the fit."))
     if dataNo <= varNo:
-        _raiseError(ValueError(f"The number of the data points used in the fit ({dataNo}) must be larger than the number of the varied parameters ({varNo})."))
+        raiseError(ValueError(f"The number of the data points used in the fit ({dataNo}) must be larger than the number of the varied parameters ({varNo})."))
 
     # ---------- residuals of the used data points ----------
     posUsed = [np.broadcast_to(posArr, dataArr.shape)[usedArr] for posArr in posArrs]
@@ -1067,24 +1052,24 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     lower = np.array([fitParams[name].min for name in varNames], dtype=np.float64)
     upper = np.array([fitParams[name].max for name in varNames], dtype=np.float64)
     if not np.all(np.isfinite(residual(valuesStart))):
-        _raiseError(ValueError(f"The model function returns non-finite values for the start values of the parameters {dict(zip(model.paramNames, [param.value for param in fitParams.values()]))}."))
+        raiseError(ValueError(f"The model function returns non-finite values for the start values of the parameters {dict(zip(model.paramNames, [param.value for param in fitParams.values()]))}."))
 
     # ---------- fit ----------
     if solverOptions is None:
         solverOptions = {}
     if not isinstance(solverOptions, dict):
-        _raiseError(TypeError(f"The parameter 'solverOptions' must be a dictionary but an object of type '{type(solverOptions)}' was given."))
+        raiseError(TypeError(f"The parameter 'solverOptions' must be a dictionary but an object of type '{type(solverOptions)}' was given."))
     solverArguments = inspect.signature(least_squares).parameters
     for name in solverOptions:
         if name not in solverArguments or name in ["fun", "x0", "bounds", "args", "kwargs"]:
-            _raiseError(ValueError(f"The option '{name}' in 'solverOptions' is not recognised or not allowed. The limits of the parameters are given in 'params'."))
+            raiseError(ValueError(f"The option '{name}' in 'solverOptions' is not recognised or not allowed. The limits of the parameters are given in 'params'."))
     options = dict(solverOptions)
     isLimited = bool(np.any(np.isfinite(lower)) or np.any(np.isfinite(upper)))
     method = options.pop("method", "trf" if isLimited else "lm")
     if method not in ["lm", "trf", "dogbox"]:
-        _raiseError(ValueError(f"The method '{method}' is not recognised. Only 'lm', 'trf' and 'dogbox' are available."))
+        raiseError(ValueError(f"The method '{method}' is not recognised. Only 'lm', 'trf' and 'dogbox' are available."))
     if method == "lm" and isLimited:
-        _raiseError(ValueError("The method 'lm' cannot be used for parameters with limits. Use the method 'trf' or 'dogbox', or remove the limits."))
+        raiseError(ValueError("The method 'lm' cannot be used for parameters with limits. Use the method 'trf' or 'dogbox', or remove the limits."))
     # the same scaling of the parameters and the same calculation of the derivatives for every version of SciPy
     options.setdefault("x_scale", "jac")
     isJacobianOwn = ("jac" not in options) and ("diff_step" not in options)
