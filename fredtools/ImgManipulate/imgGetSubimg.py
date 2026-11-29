@@ -721,6 +721,7 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
             -  interpolation : {'linear', 'nearest', 'spline'}, determines the interpolation method (def. 'linear').
                With 'nearest', a position lying exactly halfway between two voxels takes the voxel with the higher index, the same on every platform.
                'spline' is a B-spline interpolation passing through the voxel values, which can overshoot near sharp edges.
+               It is not available for 4D images.
             -  splineOrder : int, order of spline interpolation, must be in range 1-5 (def. 3).
 
     Returns
@@ -736,8 +737,23 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
         If `img` is not an instance of a SimpleITK image object.
     ValueError
         If the dimension of `pointA`, `pointB` or the origin point does not
-        match the `img` dimension, or if the `origin` parameter cannot be
-        recognised.
+        match the `img` dimension, if the `origin` parameter cannot be
+        recognised, or if the 'spline' interpolation is requested for a 4D image.
+
+    See Also
+    --------
+        isPointInside : check if a point or a list of points is inside the extent of an image.
+
+    Notes
+    -----
+    The profile points are checked to be inside the image along the axes of the image,
+    therefore, the image can have a non-identity direction (flipped or rotated).
+
+    The position of a profile point in the image is calculated in floating-point arithmetic,
+    therefore, a point lying exactly at the border of the image gets the interpolated value
+    or numpy.nan, depending on the rounding. With the 'nearest' interpolation, a point at the
+    lower border of the image always gets the value and a point at the upper border always
+    gets numpy.nan.
     """
     import fredtools as ft
     import numpy as np
@@ -774,28 +790,23 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
     # set interpolator
     interpolator = ft._helper.setSITKInterpolator(**kwargs)
 
+    # the spline interpolation is available only for 2D and 3D images
+    if img.GetDimension() > 3 and interpolator not in [sitk.sitkNearestNeighbor, sitk.sitkLinear]:
+        error = ValueError(f"The spline interpolation is not available for {img.GetDimension()}D images. Use the 'linear' or 'nearest' interpolation.")
+        _logger.error(error)
+        raise error
+
     # calculate points along the line
     points = _calcPointsAlongLine(pointA, pointB, spacing)
 
-    # points at which the image is interpolated: for the nearest-neighbour interpolation moved by a tiny fraction
-    # of a voxel, so that a point lying exactly halfway between two voxels takes the voxel with the higher index
-    halfwayTransform = ft._helper.getHalfwayToHigherIndexTransform(img, interpolator)
-    pointsEval = [halfwayTransform.TransformPoint([float(x) for x in point]) for point in points]
-
-    # check which points are inside the image physical bounds (a point exactly on the upper border of the image
-    # is moved outside by the nearest-neighbour interpolation, like in the other interpolating functions)
-    pointsInsideFlag = ft.isPointInside(img, pointsEval)
-    if isinstance(pointsInsideFlag, bool):
-        pointsInsideFlag = (pointsInsideFlag, )
-
-    # interpolate values at the points (for the spline interpolation, the B-spline coefficients are calculated once)
+    # interpolate values at the points (for the spline interpolation, the B-spline coefficients are calculated once);
+    # the points outside the image get NaN, and for the nearest-neighbour interpolation, a point lying exactly halfway
+    # between two voxels takes the voxel with the higher index (a point exactly on the upper border of the image is,
+    # therefore, outside the image, like in the other interpolating functions)
     interpolate = ft._helper.getImgPointInterpolator(img, interpolator)
-    values = []
-    for idx, pointEval in enumerate(pointsEval):
-        if pointsInsideFlag[idx]:
-            values.append(interpolate(pointEval))
-        else:
-            values.append(np.nan)
+    values = [interpolate(point) for point in points]
+    pointsInsideFlag = [value is not None for value in values]
+    values = [np.nan if value is None else value for value in values]
 
     # calculate positions along the line
     lineLength = np.linalg.norm(pointB - pointA)

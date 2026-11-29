@@ -152,8 +152,7 @@ def getHalfwayToHigherIndexTransform(img: SITKImage, interpolator: int, transfor
     -------
     SimpleITK Transform
         For the nearest-neighbour interpolation, `transform` followed by the shift; otherwise
-        `transform` itself (the identity if `transform` is None). It is passed to `SimpleITK.Resample`
-        or applied to a point with `TransformPoint` before `EvaluateAtPhysicalPoint`.
+        `transform` itself (the identity if `transform` is None). It is passed to `SimpleITK.Resample`.
     """
     import numpy as np
     import SimpleITK as sitk
@@ -176,15 +175,29 @@ def getHalfwayToHigherIndexTransform(img: SITKImage, interpolator: int, transfor
     return halfwayTransform
 
 
-def getImgPointInterpolator(img: SITKImage, interpolator: int) -> Callable:
+def getImgPointInterpolator(img: SITKImage, interpolator: int, shiftVoxelFraction: float = 1e-9) -> Callable:
     """Get a function interpolating the image at single physical points.
+
+    The returned function converts a physical point to the continuous index of `img` and interpolates
+    the image there. For a point inside the image, it gives the same value as SimpleITK's
+    `EvaluateAtPhysicalPoint`, and for a point outside the image, it returns None instead of raising
+    an error. A point is inside the image when its continuous index is from -0.5 to N-0.5 along every
+    axis of the image, where N is the number of voxels along the axis, therefore, the image can have
+    any direction (flipped or rotated). The continuous index is calculated in floating-point arithmetic,
+    therefore, a point lying exactly at the border of the image can be found outside the image,
+    depending on the rounding.
+
+    For the nearest-neighbour interpolation, the value of the nearest voxel is taken, and a position
+    lying exactly halfway between two voxels takes the voxel with the higher index, the same on every
+    platform (see `getHalfwayToHigherIndexTransform`). Therefore, a point at the lower border of the
+    image is inside the image and a point at the upper border is outside.
 
     For the B-spline interpolators (SimpleITK sitkBSpline1-5), SimpleITK's `EvaluateAtPhysicalPoint`
     calculates the B-spline coefficients of the whole image for every point, and it does not support
     vector images. The returned function calculates the coefficients only once (for every component of
     a vector image) and interpolates them with the B-spline resampler of the same order, which gives the
-    same values as `EvaluateAtPhysicalPoint` with the B-spline interpolator. For the other interpolators,
-    `EvaluateAtPhysicalPoint` is used directly.
+    same values as `EvaluateAtPhysicalPoint` with the B-spline interpolator. The coefficients can be
+    calculated only for 2D and 3D images.
 
     Parameters
     ----------
@@ -192,34 +205,49 @@ def getImgPointInterpolator(img: SITKImage, interpolator: int) -> Callable:
         An object of a SimpleITK image to be interpolated.
     interpolator : int
         SimpleITK interpolator, e.g. from `fredtools._helper.setSITKInterpolator`.
+    shiftVoxelFraction : float, optional
+        Shift of a position towards the higher indices of `img` for the nearest-neighbour interpolation,
+        as a fraction of the voxel size, the same as in `getHalfwayToHigherIndexTransform`. (def. 1e-9)
 
     Returns
     -------
     callable
         A function taking a physical point and returning the interpolated value (a float for a scalar
-        image or a tuple of floats for a vector image).
+        image or a tuple of floats for a vector image), or None for a point outside the image.
     """
+    import numpy as np
     import SimpleITK as sitk
 
     splineOrders = {sitk.sitkBSpline1: 1, sitk.sitkBSpline2: 2, sitk.sitkBSpline3: 3, sitk.sitkBSpline4: 4, sitk.sitkBSpline5: 5}
 
-    if interpolator not in splineOrders:
-        return lambda point: img.EvaluateAtPhysicalPoint([float(x) for x in point], interpolator)
+    if interpolator in splineOrders:
+        # B-spline coefficients of the image (of every component of a vector image), calculated in double precision
+        splineOrder = splineOrders[interpolator]
+        if img.GetNumberOfComponentsPerPixel() > 1:
+            components = [sitk.VectorIndexSelectionCast(img, componentIdx, sitk.sitkFloat64) for componentIdx in range(img.GetNumberOfComponentsPerPixel())]
+        else:
+            components = [sitk.Cast(img, sitk.sitkFloat64)]
+        imgsEval = [sitk.BSplineDecomposition(component, splineOrder=splineOrder) for component in components]
 
-    # B-spline coefficients of the image (of every component of a vector image), calculated in double precision
-    splineOrder = splineOrders[interpolator]
-    if img.GetNumberOfComponentsPerPixel() > 1:
-        components = [sitk.VectorIndexSelectionCast(img, componentIdx, sitk.sitkFloat64) for componentIdx in range(img.GetNumberOfComponentsPerPixel())]
+        # the B-spline resampler interpolates an image of B-spline coefficients
+        interpolatorEval = getattr(sitk, f"sitkBSplineResamplerOrder{splineOrder}")
     else:
-        components = [sitk.Cast(img, sitk.sitkFloat64)]
-    coefficients = [sitk.BSplineDecomposition(component, splineOrder=splineOrder) for component in components]
+        imgsEval = [img]
+        interpolatorEval = interpolator
 
-    # the B-spline resampler interpolates an image of B-spline coefficients
-    resampler = getattr(sitk, f"sitkBSplineResamplerOrder{splineOrder}")
+    size = np.array(img.GetSize())
 
     def interpolate(point):
-        values = [coefficient.EvaluateAtPhysicalPoint([float(x) for x in point], resampler) for coefficient in coefficients]
-        return tuple(values) if img.GetNumberOfComponentsPerPixel() > 1 else values[0]
+        index = np.array(img.TransformPhysicalPointToContinuousIndex([float(x) for x in point]))
+        if interpolator == sitk.sitkNearestNeighbor:
+            # index of the nearest voxel, where a position lying exactly halfway between two voxels takes the voxel with the higher index
+            index = np.floor(index + 0.5 + shiftVoxelFraction)
+            if not np.all((index >= 0) & (index <= size - 1)):
+                return None
+        elif not np.all((index >= -0.5) & (index <= size - 0.5)):
+            return None
+        values = [imgEval.EvaluateAtContinuousIndex(index.tolist(), interpolatorEval) for imgEval in imgsEval]
+        return tuple(values) if len(values) > 1 else values[0]
 
     return interpolate
 
