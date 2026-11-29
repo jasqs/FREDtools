@@ -954,8 +954,10 @@ def isPointInside(img: SITKImage, point: PointLike | Iterable[PointLike], displa
     """Check if a point or a list of points is inside the extent of an image.
 
     This function checks if a point or a list of points are inside the extent
-    of an image defined as a SimpleITK image object. The points at the border
-    of the image (equal to the image extent) are considered to be inside the image.
+    of an image defined as a SimpleITK image object. The check is done along
+    the axes of the image, therefore, it is valid also for an image with
+    a non-identity direction (flipped or rotated). The points at the border
+    of the image are considered to be inside the image.
 
     Parameters
     ----------
@@ -983,6 +985,15 @@ def isPointInside(img: SITKImage, point: PointLike | Iterable[PointLike], displa
     See Also
     --------
     getExtent : Get the extent of the image in each direction.
+    transformPhysicalPointToContinuousIndex : transform physical points to continuous indices.
+
+    Notes
+    -----
+    A point is inside the image when its continuous index is from -0.5 to N-0.5
+    along every axis of the image, where N is the number of voxels along the axis.
+    The continuous indices are calculated in floating-point arithmetic, therefore,
+    a point lying exactly at the border of the image can be found outside the image,
+    depending on the rounding.
 
     Examples
     --------
@@ -995,12 +1006,12 @@ def isPointInside(img: SITKImage, point: PointLike | Iterable[PointLike], displa
 
     It means that the `img` expands from -175.0 to 174.3, from -354.6 to -70.9,
     and from -786.2 to -524.6 in the X, Y, and Z directions, respectively. Let's check
-    if the point [0,0,0] and a list of points [[0,0,0],[0,-100,-600],[-175,-354.6,-786.2]]
+    if the point [0,0,0] and a list of points [[0,0,0],[0,-100,-600],[-170,-350,-780]]
     are inside the image extent:
 
     >>> fredtools.isPointInside(img, [0,0,0])
     False
-    >>> fredtools.isPointInside(img, [[0,0,0],[0,-100,-600],[-175,-354.6,-786.2]])
+    >>> fredtools.isPointInside(img, [[0,0,0],[0,-100,-600],[-170,-350,-780]])
     (False, True, True)
     """
     import numpy as np
@@ -1021,19 +1032,12 @@ def isPointInside(img: SITKImage, point: PointLike | Iterable[PointLike], displa
         _logger.error(error)
         raise error
 
-    # get extent of an sitk image
-    extents = ft.getExtent(img)
+    # calculate the continuous indices of the points, i.e. their positions along the axes of the image in the units of voxels
+    indexToPoint = _getDirectionArray(img) * np.array(img.GetSpacing())
+    indices = (point - np.array(img.GetOrigin())) @ np.linalg.inv(indexToPoint).T
 
-    if not _isDirectionIdentity(img):
-        _logger.debug("The image direction array is not identity. The point may be incorrectly interpreted as inside/outside.")
-
-    # convert tuple of tuples to list of lists and sort each sublist
-    extents = [list(sorted(x)) for x in extents]
-
-    isIns = []
-    for axis in range(point.shape[1]):
-        isIns.append((point[:, axis] >= extents[axis][0]) & (point[:, axis] <= extents[axis][1]))
-    isIns = np.square(np.array(isIns).all(axis=0)).astype(bool)
+    # a point is inside the image when its continuous index is from -0.5 to size-0.5 along every axis of the image
+    isIns = np.all((indices >= -0.5) & (indices <= np.array(img.GetSize()) - 0.5), axis=1)
 
     if displayInfo:
         if np.all(isIns):

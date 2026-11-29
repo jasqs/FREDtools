@@ -761,6 +761,75 @@ class test_isPointInside(unittest.TestCase):
         self.assertTrue(ft.isPointInside(self.img2D, (5.0, 5.0)))
         self.assertFalse(ft.isPointInside(self.img2D, (5.0, 20.0)))
 
+    def _imgRotated(self, direction):
+        # image of 6x5x4 voxels of 1x2x3 mm, i.e. of 6x10x12 mm along its axes, with a given direction and with the centre at [0, 0, 0]
+        img = ft.createImg([6, 5, 4], spacing=[1.0, 2.0, 3.0], origin=[0.0, 0.0, 0.0])
+        img.SetDirection(direction)
+        img.SetOrigin([-x for x in img.TransformContinuousIndexToPhysicalPoint([2.5, 2.0, 1.5])])
+        return img
+
+    def test_isPointInside_rotated_90_about_Z(self):
+        # the image X axis (6 mm) is along the physical Y and the image Y axis (10 mm) is along the physical X
+        img = self._imgRotated((0, -1, 0, 1, 0, 0, 0, 0, 1))
+        points = [[4.0, 0.0, 0.0], [0.0, 2.0, 0.0], [4.9, 2.9, 5.9], [-4.9, -2.9, -5.9], [0.0, 4.0, 0.0], [5.1, 0.0, 0.0], [0.0, 3.1, 0.0], [0.0, 0.0, 6.1]]
+        self.assertEqual(ft.isPointInside(img, points), (True, True, True, True, False, False, False, False))
+
+    def test_isPointInside_rotated_90_about_X(self):
+        # the image Y axis (10 mm) is along the physical Z and the image Z axis (12 mm) is along the physical Y
+        img = self._imgRotated((1, 0, 0, 0, 0, -1, 0, 1, 0))
+        points = [[0.0, 5.5, 0.0], [0.0, 0.0, 4.5], [2.9, 5.9, 4.9], [0.0, 0.0, 5.5], [0.0, 6.1, 0.0], [3.1, 0.0, 0.0]]
+        self.assertEqual(ft.isPointInside(img, points), (True, True, True, False, False, False))
+
+    def test_isPointInside_axes_swapped(self):
+        # the image X axis (6 mm) is along the physical Z and the image Z axis (12 mm) is along the physical X
+        img = self._imgRotated((0, 0, 1, 0, 1, 0, 1, 0, 0))
+        points = [[5.5, 0.0, 0.0], [0.0, 0.0, 2.5], [0.0, 0.0, 3.5], [6.5, 0.0, 0.0]]
+        self.assertEqual(ft.isPointInside(img, points), (True, True, False, False))
+
+    def test_isPointInside_rotated_oblique(self):
+        # image rotated by 30 degrees about the Z axis, with the points given by the continuous indices of the image
+        cos, sin = np.cos(np.deg2rad(30)), np.sin(np.deg2rad(30))
+        img = self._imgRotated((cos, -sin, 0, sin, cos, 0, 0, 0, 1))
+        indicesInside = [[0, 0, 0], [5.4, 4.4, 3.4], [-0.4, -0.4, -0.4], [2.5, 2.0, 1.5]]
+        indicesOutside = [[-0.6, 2, 2], [5.6, 2, 2], [2, -0.6, 2], [2, 4.6, 2], [2, 2, -0.6], [2, 2, 3.6]]
+        points = [img.TransformContinuousIndexToPhysicalPoint([float(index) for index in indices]) for indices in indicesInside + indicesOutside]
+        self.assertEqual(ft.isPointInside(img, points), (True,) * len(indicesInside) + (False,) * len(indicesOutside))
+        # a corner of the box built around the rotated image along the physical axes is outside the image
+        corners = np.array([img.TransformContinuousIndexToPhysicalPoint([indexX, indexY, 1.5]) for indexX in (-0.5, 5.5) for indexY in (-0.5, 4.5)])
+        self.assertFalse(ft.isPointInside(img, [corners[:, 0].min() + 0.01, corners[:, 1].min() + 0.01, 0.0]))
+
+    def test_isPointInside_rotated_2D(self):
+        # the image X axis (from -0.5 to 5.5 mm) is along the physical Y and the image Y axis (10 mm) is along the reversed physical X (from 1 to -9 mm)
+        img = ft.createImg([6, 5], spacing=[1.0, 2.0], origin=[0.0, 0.0])
+        img.SetDirection((0, -1, 1, 0))
+        points = [[-8.0, 5.0], [0.5, 0.0], [5.0, 0.0], [0.0, 6.0], [-9.5, 0.0]]
+        self.assertEqual(ft.isPointInside(img, points), (True, True, False, False, False))
+
+    def test_isPointInside_4D(self):
+        img = sitk.Image([4, 5, 6, 7], sitk.sitkFloat32)
+        points = [[1.0, 1.0, 1.0, 1.0], [3.4, 4.4, 5.4, 6.4], [1.0, 1.0, 1.0, 6.6], [-0.6, 1.0, 1.0, 1.0]]
+        self.assertEqual(ft.isPointInside(img, points), (True, True, False, False))
+
+    def test_isPointInside_continuous_index(self):
+        # the same answer as from the continuous indices of SimpleITK (the points closer to a border than 1E-6 of a voxel are not compared)
+        cos, sin = np.cos(np.deg2rad(30)), np.sin(np.deg2rad(30))
+        directions = {"identity": (1, 0, 0, 0, 1, 0, 0, 0, 1),
+                      "flipped": (-1, 0, 0, 0, 1, 0, 0, 0, -1),
+                      "rotated by 90 degrees": (0, -1, 0, 1, 0, 0, 0, 0, 1),
+                      "rotated by 30 degrees": (cos, -sin, 0, sin, cos, 0, 0, 0, 1)}
+        points = np.random.default_rng(0).uniform(-9, 9, size=(2000, 3))
+        for name, direction in directions.items():
+            with self.subTest(direction=name):
+                img = self._imgRotated(direction)
+                size = np.array(img.GetSize())
+                indices = np.array(ft.transformPhysicalPointToContinuousIndex(img, points))
+                isInsideExpected = np.all((indices >= -0.5) & (indices <= size - 0.5), axis=1)
+                isNotAtBorder = np.all((np.abs(indices + 0.5) > 1e-6) & (np.abs(indices - size + 0.5) > 1e-6), axis=1)
+                isInside = np.array(ft.isPointInside(img, points))
+                np.testing.assert_array_equal(isInside[isNotAtBorder], isInsideExpected[isNotAtBorder])
+                # the points are both inside and outside the image
+                self.assertTrue(0 < isInsideExpected.sum() < isInsideExpected.size)
+
     def test_isPointInside_invalid_point(self):
         for point in [(5.0, 5.0), (5.0, 5.0, 5.0, 5.0), 5.0, np.zeros((2, 2, 3))]:
             with self.subTest(point=point):
