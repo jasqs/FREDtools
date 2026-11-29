@@ -61,6 +61,23 @@ General purpose fitting of a model function to data with the least squares metho
 .. autoclass:: fredtools.fitResult
     :members:
 
+Built-in models
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Ready model functions which can be given to ``fredtools.fit``, each with a function guessing the start values of its parameters from the data. The guessed parameters are returned in the form taken by ``fredtools.fit`` and can be changed before the fit, e.g. to fix some of them. The Gaussian models include a constant offset (background), which is fitted by default and can be fixed when its value is known.
+
+.. autofunction:: fredtools.modelGauss1D
+
+.. autofunction:: fredtools.guessGauss1D
+
+.. autofunction:: fredtools.modelGauss2D
+
+.. autofunction:: fredtools.guessGauss2D
+
+.. autofunction:: fredtools.modelPolynomial
+
+.. autofunction:: fredtools.guessPolynomial
+
 Landau, Vavilov and Gauss distributions
 ------------------------------------------------
 
