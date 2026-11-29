@@ -42,6 +42,7 @@ from .ImgManipulate.inmManipulate import (inmSumVec, inmSumImg)
 
 from . import Miscellaneous
 from .Miscellaneous.landauVavilovGauss import (pdfLandau, pdfLandauGauss, fitLandau, fitLandauGauss, pdfVavilov, fitVavilov)
+from .Miscellaneous.fit import (fit, fitParam, fitResult)
 from .Miscellaneous.miscellaneous import (mergePDF, getHistogram, sigma2fwhm, fwhm2sigma, wrapAngle, roundToMultiple, getLineFromFile, getCPUNo, re_number)
 from .Miscellaneous.dicom_uid import (getSOPInstanceUID, getFrameOfReferenceUID, getRNReferencedStructureSetUID, getRSReferencedImageUIDs, getRDReferencedPlanUID,
                                       checkUID_RNtoRS, checkUID_RStoCT, checkUID_RNtoRD, getDicomsInfo, sortDicomsFromInfo, matchDicomsByUID)
