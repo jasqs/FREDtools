@@ -28,7 +28,6 @@ dependencies = [
     "SimpleITK>=2.2",
     "itk",
     "pydicom",
-    "lmfit",
     "shapely>=2",
     "pydantic>=2",
     "dotted_dict",

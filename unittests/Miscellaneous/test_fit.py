@@ -6,11 +6,6 @@ from scipy.spatial.transform import Rotation
 
 import fredtools as ft
 
-try:
-    import lmfit
-except ImportError:
-    lmfit = None
-
 
 def _gauss1D(x, amplitude, center, sigma):
     """One-dimensional Gaussian without an offset."""
@@ -1629,68 +1624,6 @@ class test_fit_invalid(unittest.TestCase):
         result.eval(ft.createImg([3, 4], spacing=[1.0, 1.0], origin=[0.0, 0.0]))
         result.eval((np.zeros((2, 3)), np.zeros((2, 1))))
         self.assertEqual(set(calls), {(1, 1, True, np.dtype("float64"), True)})
-
-
-@unittest.skipUnless(lmfit is not None, "lmfit is not installed")
-class test_fit_lmfit(unittest.TestCase):
-    """Temporary comparison with the lmfit package, used by FREDtools before. To be removed together with the lmfit dependency."""
-
-    def _assertEqualLmfit(self, result, resultLmfit, rtolValues, rtolStderr):
-        self.assertTrue(result.success)
-        self.assertEqual(result.nData, resultLmfit.ndata)
-        self.assertEqual(result.nFree, resultLmfit.nfree)
-        for name in result.varNames:
-            self.assertAlmostEqual(result.bestValues[name] / resultLmfit.best_values[name], 1, delta=rtolValues, msg=name)
-            self.assertAlmostEqual(result.params[name].stderr / resultLmfit.params[name].stderr, 1, delta=rtolStderr, msg=name)
-        self.assertAlmostEqual(result.chiSquare / resultLmfit.chisqr, 1, delta=1E-8)
-        self.assertAlmostEqual(result.redChiSquare / resultLmfit.redchi, 1, delta=1E-8)
-
-    def test_fit_lmfit_gauss1D(self):
-        pos = np.linspace(-20, 20, 81)
-        vec = _gauss1D(pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, pos.size)
-        result = ft.fit(_gauss1D, vec, pos, params={"amplitude": 5, "center": 0, "sigma": 4})
-        resultLmfit = lmfit.Model(_gauss1D).fit(data=vec, x=pos, amplitude=5, center=0, sigma=4)
-        self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-6, rtolStderr=1E-4)
-
-    def test_fit_lmfit_gauss1D_fixed_weights(self):
-        pos = np.linspace(-20, 20, 81)
-        vec = _gauss1D(pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, pos.size)
-        error = np.random.default_rng(1).uniform(0.05, 0.2, pos.size)
-        result = ft.fit(_gauss1D, vec, pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4}, dataError=error)
-        modelLmfit = lmfit.Model(_gauss1D)
-        modelLmfit.set_param_hint("center", vary=False)
-        resultLmfit = modelLmfit.fit(data=vec, x=pos, amplitude=5, center=0, sigma=4, weights=1 / error)
-        self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-6, rtolStderr=1E-4)
-
-    def test_fit_lmfit_spot(self):
-        # rotated 2D Gaussian with limits, as in fitSpotImg, fitted to the voxels above a cut
-        imgSpot = _createSpotImg(noise=0.2)
-        params = {name: ft.fitParam(value, min=0 if name == "amplitude" else (1E-6 if "sigma" in name else -np.inf)) for name, value in spotStart.items()}
-        result = ft.fit(_gauss2D, imgSpot, params=params, dataRange=(5, None))
-        arr = sitk.GetArrayFromImage(imgSpot)
-        X, Y = ft.getVoxelCentresGrid(imgSpot)
-        modelLmfit = lmfit.Model(_gauss2D, independent_vars=["x", "y"])
-        paramsLmfit = modelLmfit.make_params(**spotStart)
-        paramsLmfit["amplitude"].set(min=0)
-        paramsLmfit["sigmaX"].set(min=1E-6)
-        paramsLmfit["sigmaY"].set(min=1E-6)
-        resultLmfit = modelLmfit.fit(data=arr[arr >= 5], x=X[arr >= 5], y=Y[arr >= 5], params=paramsLmfit)
-        self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-5, rtolStderr=1E-3)
-
-    def test_fit_lmfit_sigmaSquared(self):
-        # quadratic model with a non-negative parameter, as in fitSigmaSquaredModel
-        pos = np.linspace(-200, 200, 9)
-        beamSize = np.sqrt(9.0 + 0.004 * pos + 0.0002 * pos**2) * (1 + np.random.default_rng(0).normal(0, 0.01, pos.size))
-        result = ft.fitSigmaSquaredModel(pos, beamSize)
-
-        def sigmaSquared(pos, a, b, c):
-            return a + b * pos + c * pos**2
-
-        modelLmfit = lmfit.Model(sigmaSquared, independent_vars=["pos"])
-        paramsLmfit = modelLmfit.make_params(a=1.0, b=1.0, c=1.0)
-        paramsLmfit["c"].set(min=0)
-        resultLmfit = modelLmfit.fit(data=beamSize**2, pos=pos, params=paramsLmfit)
-        self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-5, rtolStderr=1E-3)
 
 
 if __name__ == '__main__':

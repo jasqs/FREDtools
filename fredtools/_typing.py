@@ -18,9 +18,6 @@ from typing import Self
 from pandas import DataFrame
 from pandas import Series as PDSeries
 
-# lmfit
-from lmfit.model import ModelResult as LMFitModelResult
-
 # matplotlib
 from matplotlib.colors import LinearSegmentedColormap, Colormap
 
