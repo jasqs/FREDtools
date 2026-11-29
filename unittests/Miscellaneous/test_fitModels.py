@@ -69,8 +69,6 @@ class test_modelGauss2D(unittest.TestCase):
             with self.subTest(rotation=rotation):
                 values = ft.modelGauss2D(self.X, self.Y, 10, 2, -3, 3, 5, rotation, 0.4)
                 self.assertTrue(np.array_equal(values, _gauss2D(self.X, self.Y, 10, 2, -3, 3, 5, rotation) + 0.4))
-                # the same formula as the model of the spot image fit
-                self.assertTrue(np.array_equal(values, ft.ImgAnalyse.spotAnalyse._single2DGaussModel(self.X, self.Y, 10, 2, -3, 3, 5, rotation) + 0.4))
         # the rotation and the offset are zero by default
         self.assertTrue(np.array_equal(ft.modelGauss2D(self.X, self.Y, 10, 2, -3, 3, 5), _gauss2D(self.X, self.Y, 10, 2, -3, 3, 5, 0)))
         self.assertEqual(ft.modelGauss2D(2, -3, 10, 2, -3, 3, 5, 30, 0.4), 10.4)

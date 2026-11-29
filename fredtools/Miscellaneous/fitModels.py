@@ -1,7 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
 from fredtools._helper import raiseLogged
-from fredtools.Miscellaneous.fit import fitParam, _getData
 _logger = getLogger(__name__)
 
 
@@ -228,6 +227,7 @@ def _getGuessData(data: Any, pos: Any, mask: Any, dataRange: Any, posNo: int, po
     """Get the positions and the values of the data points to be used, as one-dimensional arrays, for guessing the start values
     of a model of `posNo` positions, which needs at least `pointsNoMin` points."""
     import numpy as np
+    from fredtools.Miscellaneous.fit import _getData
 
     dataPrepared = _getData(data, pos, mask, dataRange, None)
     dataArr, posArrs, usedArr = dataPrepared["dataArr"], dataPrepared["posArrs"], dataPrepared["usedArr"]
@@ -351,14 +351,15 @@ def guessGauss1D(data: ArrayLike, pos: ArrayLike, mask: ArrayLike | None = None,
     {'amplitude': 7.0977605233129255, 'center': 1.5158130529044276, 'sigma': 2.4959199288306975, 'offset': -0.0012157684494673584}
     """
     import numpy as np
+    import fredtools as ft
 
     positions, values = _getGuessData(data, pos, mask, dataRange, posNo=1, pointsNoMin=3)
     offsetStart, amplitudeStart, center, covariance = _getGaussMoments(positions, values, offset)
     sigmaStart = float(np.sqrt(covariance[0, 0]))
-    return {"amplitude": fitParam(amplitudeStart, min=0),
-            "center": fitParam(float(center[0])),
-            "sigma": fitParam(sigmaStart, min=sigmaStart * 1E-6),
-            "offset": fitParam(offsetStart, vary=offset is None)}
+    return {"amplitude": ft.fitParam(amplitudeStart, min=0),
+            "center": ft.fitParam(float(center[0])),
+            "sigma": ft.fitParam(sigmaStart, min=sigmaStart * 1E-6),
+            "offset": ft.fitParam(offsetStart, vary=offset is None)}
 
 
 def guessGauss2D(data: ArrayLike | SITKImage, pos: tuple[ArrayLike, ...] | None = None, mask: ArrayLike | SITKImage | None = None, dataRange: Sequence[Numeric | None] | None = None,
@@ -431,6 +432,7 @@ def guessGauss2D(data: ArrayLike | SITKImage, pos: tuple[ArrayLike, ...] | None 
     >>> result = fredtools.fit(fredtools.modelGauss2D, img, params=params, dataRange=(0.5 * valueMax, None))
     """
     import numpy as np
+    import fredtools as ft
 
     positions, values = _getGuessData(data, pos, mask, dataRange, posNo=2, pointsNoMin=6)
     offsetStart, amplitudeStart, center, covariance = _getGaussMoments(positions, values, offset)
@@ -439,13 +441,13 @@ def guessGauss2D(data: ArrayLike | SITKImage, pos: tuple[ArrayLike, ...] | None 
     idxFirst = int(np.argmax(np.abs(eigenvectors[0, :])))
     axisFirst = eigenvectors[:, idxFirst] * (1 if eigenvectors[0, idxFirst] >= 0 else -1)
     sigmaXStart, sigmaYStart = float(np.sqrt(eigenvalues[idxFirst])), float(np.sqrt(eigenvalues[1 - idxFirst]))
-    return {"amplitude": fitParam(amplitudeStart, min=0),
-            "centerX": fitParam(float(center[0])),
-            "centerY": fitParam(float(center[1])),
-            "sigmaX": fitParam(sigmaXStart, min=sigmaXStart * 1E-6),
-            "sigmaY": fitParam(sigmaYStart, min=sigmaYStart * 1E-6),
-            "rotation": fitParam(float(np.rad2deg(np.arctan2(axisFirst[1], axisFirst[0])))),
-            "offset": fitParam(offsetStart, vary=offset is None)}
+    return {"amplitude": ft.fitParam(amplitudeStart, min=0),
+            "centerX": ft.fitParam(float(center[0])),
+            "centerY": ft.fitParam(float(center[1])),
+            "sigmaX": ft.fitParam(sigmaXStart, min=sigmaXStart * 1E-6),
+            "sigmaY": ft.fitParam(sigmaYStart, min=sigmaYStart * 1E-6),
+            "rotation": ft.fitParam(float(np.rad2deg(np.arctan2(axisFirst[1], axisFirst[0])))),
+            "offset": ft.fitParam(offsetStart, vary=offset is None)}
 
 
 def guessPolynomial(data: ArrayLike, pos: ArrayLike, degree: NonNegativeInt, mask: ArrayLike | None = None, dataRange: Sequence[Numeric | None] | None = None) -> dict[str, fitParam]:
@@ -503,6 +505,7 @@ def guessPolynomial(data: ArrayLike, pos: ArrayLike, degree: NonNegativeInt, mas
     """
     import inspect
     import numpy as np
+    import fredtools as ft
 
     names = list(inspect.signature(modelPolynomial(degree)).parameters)[1:]
     positions, values = _getGuessData(data, pos, mask, dataRange, posNo=1, pointsNoMin=len(names))
@@ -510,4 +513,4 @@ def guessPolynomial(data: ArrayLike, pos: ArrayLike, degree: NonNegativeInt, mas
     polynomial = np.polynomial.Polynomial.fit(positions[0], values, deg=len(names) - 1).convert()
     coefficients = np.zeros(len(names))
     coefficients[:polynomial.coef.size] = polynomial.coef
-    return {name: fitParam(float(coefficient)) for name, coefficient in zip(names, coefficients)}
+    return {name: ft.fitParam(float(coefficient)) for name, coefficient in zip(names, coefficients)}

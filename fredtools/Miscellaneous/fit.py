@@ -853,7 +853,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
     return {"img": img, "dataArr": dataArr, "posArrs": posArrs, "errorArr": errorArr, "usedArr": usedArr, "dataGiven": dataGiven, "posGiven": posGiven, "errorGiven": errorGiven}
 
 
-def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | tuple[ArrayLike, ...] | None = None, params: dict[str, Numeric | fitParam] | None = None,
+def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | tuple[ArrayLike, ...] | None = None, params: Mapping[str, Numeric | fitParam] | None = None,
         mask: ArrayLike | SITKImage | None = None, dataRange: Sequence[Numeric | None] | None = None, dataError: Numeric | ArrayLike | SITKImage | None = None,
         absoluteError: bool = False, solverOptions: dict[str, Any] | None = None, displayInfo: bool = False) -> fitResult:
     """Fit a model function to data.

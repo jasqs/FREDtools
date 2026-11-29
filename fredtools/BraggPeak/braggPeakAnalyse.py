@@ -257,7 +257,7 @@ class braggPeak:
         from fredtools._helper import get1DInterpolator
 
         if not self.__bpInterp:
-            interpPos = np.arange(self.__bp[0].min() - self.__offset, self.__bp[0].max(), self.__accuracy)
+            interpPos = np.arange(self.__bp[0].min() - self.__offset, self.__bp[0].max(), cast(float, self.__accuracy))
             self.__bpInterp = [interpPos, get1DInterpolator(self.__bp[0], self.__bp[1], interpolation=self.__interpolation, splineOrder=self.__splineOrder)(interpPos)]
             return self.__bpInterp
         else:
@@ -265,27 +265,17 @@ class braggPeak:
 
     @property
     def bpBort(self) -> list[NDArray]:
-        """list of arrays: List of arrays describing `pos` and `vec` of the Bortfeld fit profile.
-
-        Raises
-        ------
-        ValueError
-            If the Bortfeld fit result does not provide the 'depth' keyword data.
-        """
+        """list of arrays: List of arrays describing `pos` and `vec` of the Bortfeld fit profile."""
         import numpy as np
 
         if not self.__bpBort:
             if not self.__bortfeldFit:
                 self.__bortfeldFit = self.__fitBortfeld__()
             bortfeldFit = self.__bortfeldFit
-            if bortfeldFit.userkws is None:
-                error = ValueError("bortfeldFit.userkws is None, cannot access 'depth'.")
-                _logger.error(error)
-                raise error
-            imgPos = bortfeldFit.userkws["depth"]
+            imgPos = bortfeldFit.pos
             # build bragg peak for bortfeld fit curve with accuracy step
-            imgBortPos = np.arange(imgPos[0], imgPos[-1], self.__accuracy)
-            imgBortVal = bortfeldFit.eval(depth=imgBortPos)
+            imgBortPos = np.arange(imgPos[0], imgPos[-1], cast(float, self.__accuracy))
+            imgBortVal = bortfeldFit.eval(imgBortPos)
             self.__bpBort = [imgBortPos, imgBortVal]
             return self.__bpBort
         else:
@@ -681,8 +671,8 @@ class braggPeak:
         return Rdown - Rup
 
     @property
-    def bortfeldFit(self) -> LMFitModelResult:
-        """lmfit.model.ModelResult: Result from the Model of the Bortfeld fit."""
+    def bortfeldFit(self) -> fitResult:
+        """fitResult: Result of the Bortfeld fit, with the parameters 'R0', 'phi0', 'epsilon' and 'sigma'."""
         if not self.__bortfeldFit:
             self.__bortfeldFit = self.__fitBortfeld__()
             return self.__bortfeldFit
@@ -705,16 +695,16 @@ class braggPeak:
                                                  )
         return bortfeldResults
 
-    def __fitBortfeld__(self) -> LMFitModelResult:
+    def __fitBortfeld__(self) -> fitResult:
         """Perform a Bortfeld fit.
 
         The function is preparing and performing a Bortfeld fit to the original
         Bragg peak data given as [pos, vec] arrays. It uses
-        the functionality of the lmfit module. The initial parameters for the fit
+        the functionality of the `fit` function. The initial parameters for the fit
         are calculated based on the interpolation method.
         """
-        from lmfit import Model
         import numpy as np
+        import fredtools as ft
 
         # get image positions and values
         pos = self.__bp[0]
@@ -756,8 +746,7 @@ class braggPeak:
         bortfeldParam["sigmaE0"] = 0.01 * bortfeldParam["E0"]  # [MeV] width of Gaussian energy spectrum
         bortfeldParam["sigma"] = np.sqrt(bortfeldParam["sigmaMono"] ** 2 + bortfeldParam["sigmaE0"] ** 2 * bortfeldParam["alpha"] ** 2 * bortfeldParam["p"] ** 2 * bortfeldParam["E0"] ** (2 * bortfeldParam["p"] - 2))  # [mm] proton range dispersion
 
-        bortfeldFitModel = Model(bortfeldEquation)
-        bortfeldFit = bortfeldFitModel.fit(data=val, depth=pos, R0=bortfeldParam["R0"], phi0=bortfeldParam["phi"], epsilon=bortfeldParam["epsilon"], sigma=bortfeldParam["sigma"], method="leastsq")
+        bortfeldFit = ft.fit(bortfeldEquation, val, pos, params={"R0": bortfeldParam["R0"], "phi0": bortfeldParam["phi"], "epsilon": bortfeldParam["epsilon"], "sigma": bortfeldParam["sigma"]})
         return bortfeldFit
 
     @property
@@ -772,7 +761,7 @@ class braggPeak:
                   "R80D Interp/Bort [mm]:                             {:.2f}/{:.2f}".format(self.getRInterp(0.8, "D"), self.getRBort(0.8, "D")),
                   "DFO9010 Interp/Bort [mm]:                          {:.2f}/{:.2f}".format(self.getDFOInterp(0.9, 0.1), self.getDFOBort(0.9, 0.1)),
                   "FWHM Interp/Bort [mm]:                             {:.2f}/{:.2f}".format(self.getWInterp(0.5), self.getWBort(0.5)),
-                  "Bortfeld fit chi-square [-]:                       {:.5f}".format(self.bortfeldFit.chisqr),
+                  "Bortfeld fit chi-square [-]:                       {:.5f}".format(self.bortfeldFit.chiSquare),
                   "Bortfeld range (R0) [mm]:                          {:.2f}".format(bortfeldFitParam["R0_mm"]),
                   "Bortfeld sigma of Gaussian range straggling [mm]:  {:.2f}".format(bortfeldFitParam["sigmaMono_mm"]),
                   "Bortfeld initial energy [MeV]:                     {:.2f}".format(bortfeldFitParam["E0_MeV"]),

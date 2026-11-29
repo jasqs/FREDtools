@@ -1681,8 +1681,15 @@ class test_fit_lmfit(unittest.TestCase):
         # quadratic model with a non-negative parameter, as in fitSigmaSquaredModel
         pos = np.linspace(-200, 200, 9)
         beamSize = np.sqrt(9.0 + 0.004 * pos + 0.0002 * pos**2) * (1 + np.random.default_rng(0).normal(0, 0.01, pos.size))
-        result = ft.fit(lambda pos, a, b, c: a + b * pos + c * pos**2, beamSize**2, pos, params={"a": 1.0, "b": 1.0, "c": ft.fitParam(1.0, min=0)})
-        resultLmfit = ft.fitSigmaSquaredModel(pos, beamSize)
+        result = ft.fitSigmaSquaredModel(pos, beamSize)
+
+        def sigmaSquared(pos, a, b, c):
+            return a + b * pos + c * pos**2
+
+        modelLmfit = lmfit.Model(sigmaSquared, independent_vars=["pos"])
+        paramsLmfit = modelLmfit.make_params(a=1.0, b=1.0, c=1.0)
+        paramsLmfit["c"].set(min=0)
+        resultLmfit = modelLmfit.fit(data=beamSize**2, pos=pos, params=paramsLmfit)
         self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-5, rtolStderr=1E-3)
 
 

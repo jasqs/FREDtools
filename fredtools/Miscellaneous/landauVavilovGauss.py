@@ -162,7 +162,7 @@ def pdfLandauGauss(x: Numeric | Iterable[Numeric], mpv: Numeric, xi: Numeric, si
     return yInternal
 
 
-def fitLandau(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: bool = False) -> LMFitModelResult:
+def fitLandau(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: bool = False) -> fitResult:
     """Fit Landau distribution.
 
     The function fits Landau distribution to the data given as `x` and `y` values,
@@ -179,18 +179,18 @@ def fitLandau(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: bool = F
 
     Returns
     -------
-    lmfit.model.ModelResult
-        Model results of the LMFit package.
+    fitResult
+        An object of the `fitResult` class with the results of the fit.
 
     See Also
     --------
     fitLandauGauss : fit Landau distribution convoluted with a Gaussian to data.
     fitVavilov : fit Vavilov distribution to data.
+    fit : fit a model function to data.
+    fitResult : result of a fit.
     """
-    import lmfit
     import numpy as np
-
-    fitModel = lmfit.Model(pdfLandau)
+    import fredtools as ft
 
     # calculate starting parameters
     x, y = np.array(x), np.array(y)
@@ -198,18 +198,16 @@ def fitLandau(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: bool = F
     mpv0 = x[np.where(np.array(y) == amp0)[0]][0]
     xi0 = np.sqrt(np.cov(x, aweights=y)) * 0.3
 
-    # prepare constraints for the parameters
-    fitModel.set_param_hint("mpv", min=0, max=np.inf, value=mpv0, vary=True)
-    fitModel.set_param_hint("amp", min=0, max=np.inf, value=amp0, vary=not fixAmplitude)
-    fitModel.set_param_hint("xi", min=1e-5, max=np.inf, value=xi0, vary=True)
+    # prepare starting values and constraints for the parameters
+    params = {"mpv": ft.fitParam(mpv0, min=0, max=np.inf, vary=True),
+              "amp": ft.fitParam(amp0, min=0, max=np.inf, vary=not fixAmplitude),
+              "xi": ft.fitParam(float(xi0), min=1e-5, max=np.inf, vary=True)}
 
     # perform fit
-    fitResult = fitModel.fit(data=y, x=x)
-
-    return fitResult
+    return ft.fit(pdfLandau, y, x, params=params)
 
 
-def fitLandauGauss(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: bool = False) -> LMFitModelResult:
+def fitLandauGauss(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: bool = False) -> fitResult:
     """Fit Landau convoluted with Gaussian distribution.
 
     The function fits Landau convoluted with Gaussian distribution
@@ -226,18 +224,18 @@ def fitLandauGauss(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: boo
 
     Returns
     -------
-    lmfit.model.ModelResult
-        Model results of the LMFit package.
+    fitResult
+        An object of the `fitResult` class with the results of the fit.
 
     See Also
     --------
     fitLandau : fit Landau distribution to data.
     fitVavilov : fit Vavilov distribution to data.
+    fit : fit a model function to data.
+    fitResult : result of a fit.
     """
-    import lmfit
     import numpy as np
-
-    fitModel = lmfit.Model(pdfLandauGauss)
+    import fredtools as ft
 
     # calculate starting parameters
     x, y = np.array(x), np.array(y)
@@ -246,16 +244,14 @@ def fitLandauGauss(x: Iterable[Numeric], y: Iterable[Numeric], fixAmplitude: boo
     xi0 = np.sqrt(np.cov(x, aweights=y)) * 0.3
     sigma0 = 0.1
 
-    # prepare constraints for the parameters
-    fitModel.set_param_hint("mpv", min=0, max=np.inf, value=mpv0, vary=True)
-    fitModel.set_param_hint("amp", min=0, max=np.inf, value=amp0, vary=not fixAmplitude)
-    fitModel.set_param_hint("xi", min=1e-5, max=np.inf, value=xi0, vary=True)
-    fitModel.set_param_hint("sigma", min=0, max=np.inf, value=sigma0, vary=True)
+    # prepare starting values and constraints for the parameters
+    params = {"mpv": ft.fitParam(mpv0, min=0, max=np.inf, vary=True),
+              "amp": ft.fitParam(amp0, min=0, max=np.inf, vary=not fixAmplitude),
+              "xi": ft.fitParam(float(xi0), min=1e-5, max=np.inf, vary=True),
+              "sigma": ft.fitParam(sigma0, min=0, max=np.inf, vary=True)}
 
     # perform fit
-    fitResult = fitModel.fit(data=y, x=x)
-
-    return fitResult
+    return ft.fit(pdfLandauGauss, y, x, params=params)
 
 
 def pdfVavilov(x: Numeric | Iterable[Numeric], mpv: Numeric, kappa: Numeric, beta: Numeric, scaling: Numeric, amp: Numeric = 1) -> Numeric | Iterable[Numeric]:
@@ -369,7 +365,7 @@ def pdfVavilov(x: Numeric | Iterable[Numeric], mpv: Numeric, kappa: Numeric, bet
     return yInternal
 
 
-def fitVavilov(x: Iterable[Numeric], y: Iterable[Numeric], beta0: Numeric = 0.5, kappa0: Numeric = 0.3, scaling0: Numeric = -1, fixAmplitude: bool = False) -> LMFitModelResult:
+def fitVavilov(x: Iterable[Numeric], y: Iterable[Numeric], beta0: Numeric = 0.5, kappa0: Numeric = 0.3, scaling0: Numeric = -1, fixAmplitude: bool = False) -> fitResult:
     """Fit Vavilov distribution.
 
     The function fits the Vavilov distribution to the data given as `x` and `y` values,
@@ -395,18 +391,18 @@ def fitVavilov(x: Iterable[Numeric], y: Iterable[Numeric], beta0: Numeric = 0.5,
 
     Returns
     -------
-    lmfit.model.ModelResult
-        Model results of the LMFit package.
+    fitResult
+        An object of the `fitResult` class with the results of the fit.
 
     See Also
     --------
     fitLandau : fit Landau distribution to data.
     fitLandauGauss : fit Landau distribution convoluted with a Gaussian to data.
+    fit : fit a model function to data.
+    fitResult : result of a fit.
     """
-    import lmfit
     import numpy as np
-
-    fitModel = lmfit.Model(pdfVavilov)
+    import fredtools as ft
 
     # calculate starting parameters
     x, y = np.array(x), np.array(y)
@@ -415,17 +411,15 @@ def fitVavilov(x: Iterable[Numeric], y: Iterable[Numeric], beta0: Numeric = 0.5,
     if scaling0 < 0:
         scaling0 = float(np.sqrt(np.cov(x, aweights=y)) * 0.3)
 
-    # prepare constraints for the parameters
-    fitModel.set_param_hint("mpv", min=0, max=np.inf, value=mpv0, vary=True)
-    fitModel.set_param_hint("amp", min=0, max=np.inf, value=amp0, vary=not fixAmplitude)
-    fitModel.set_param_hint("kappa", min=0.01, max=12, value=kappa0, vary=True)
-    fitModel.set_param_hint("scaling", min=0.0, max=np.inf, value=scaling0, vary=True)
-    fitModel.set_param_hint("beta", min=0, max=1, value=beta0, vary=True)
+    # prepare starting values and constraints for the parameters
+    params = {"mpv": ft.fitParam(mpv0, min=0, max=np.inf, vary=True),
+              "amp": ft.fitParam(amp0, min=0, max=np.inf, vary=not fixAmplitude),
+              "kappa": ft.fitParam(kappa0, min=0.01, max=12, vary=True),
+              "scaling": ft.fitParam(scaling0, min=0.0, max=np.inf, vary=True),
+              "beta": ft.fitParam(beta0, min=0, max=1, vary=True)}
 
     # perform fit
-    fitResult = fitModel.fit(data=y, x=x)
-
-    return fitResult
+    return ft.fit(pdfVavilov, y, x, params=params)
 
 
 def _getMPV(x: Iterable[Numeric], y: Iterable[Numeric]) -> tuple[Numeric, Numeric]:

@@ -6,8 +6,8 @@ so that all the modules can import a consistent set of types from a single place
 """
 # https://docs.pydantic.dev/latest/concepts/types/
 
-from typing import Any, Callable, Iterable, Sequence, Literal, Union, Annotated, TypeVar, List, Tuple, SupportsFloat, NewType, Type, NamedTuple, TypeAlias, NoReturn
-from typing import cast, overload
+from typing import Any, Callable, Iterable, Sequence, Mapping, Literal, Union, Annotated, TypeVar, List, Tuple, SupportsFloat, NewType, Type, NamedTuple, TypeAlias, NoReturn
+from typing import cast, overload, TYPE_CHECKING
 from pydantic import Field, StringConstraints, NonNegativeInt, NonNegativeFloat, PositiveFloat, NegativeFloat, PositiveInt, NegativeInt
 from dotted_dict import DottedDict
 
@@ -69,3 +69,10 @@ DicomDataElement: TypeAlias = DataElement
 # shapely
 from shapely.geometry import Polygon as ShapePolygon  # noqa
 from shapely.geometry import MultiPolygon as ShapeMultiPolygon  # noqa
+
+# fredtools classes, to be used in type hints only (the fredtools modules import this module, so the classes cannot be imported here
+# at run time: the type checkers get the classes, and at run time the names are forward references to them)
+if TYPE_CHECKING:
+    from fredtools.Miscellaneous.fit import fitParam, fitResult  # noqa
+else:
+    fitParam, fitResult = "fitParam", "fitResult"
