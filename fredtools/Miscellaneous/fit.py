@@ -159,9 +159,8 @@ class _model:
 
         modelValues = self.func(*posPoints, *[values[name] for name in self._paramNamesPositional], **{name: values[name] for name in self._paramNamesKeyword})
         try:
-            modelValues = np.asarray(modelValues, dtype=np.float64)
             # a model can return a single value for all points (e.g. a constant)
-            modelValues = np.broadcast_to(modelValues, posPoints[0].shape)
+            modelValues = np.array(np.broadcast_to(np.asarray(modelValues, dtype=np.float64), posPoints[0].shape))
         except (TypeError, ValueError):
             raiseLogged(ValueError(f"The model function must return an array of numbers of the shape of its position arguments {posPoints[0].shape} "
                                    f"(or a single number) but it returned an object of type '{type(modelValues)}' and shape {np.shape(modelValues)}."))
@@ -173,6 +172,8 @@ class _model:
         import numpy as np
 
         posPoints = [np.broadcast_to(posArr, shape).reshape(-1) for posArr in posArrs]
+        for posPoint in posPoints:
+            posPoint.setflags(write=False)
         return np.array(self.evalPoints(posPoints, values)).reshape(shape)
 
 
@@ -181,12 +182,15 @@ def _getFloatArr(values: Any, description: str) -> NDArray:
     import numpy as np
 
     try:
-        arr = np.asarray(values)
+        arr = np.asanyarray(values)
     except (TypeError, ValueError):
         arr = np.array(None)
     if arr.dtype.kind not in "iuf":
         raiseLogged(TypeError(f"The {description} must be given as an array of real numbers but an object of type '{type(values)}' was given."))
-    return arr.astype(np.float64, copy=False)
+    # a copy, so that the result does not change when the given array is changed later, with the masked elements of a masked array as NaN
+    if isinstance(arr, np.ma.MaskedArray):
+        return np.ma.filled(arr.astype(np.float64), np.nan)
+    return np.array(arr, dtype=np.float64)
 
 
 def _getPosArrs(pos: Any, posNo: int | None = None) -> tuple[NDArray, ...]:
@@ -197,33 +201,55 @@ def _getPosArrs(pos: Any, posNo: int | None = None) -> tuple[NDArray, ...]:
     return posArrs
 
 
-def _getJacobian(residual: Callable[[NDArray], NDArray], values: NDArray, lower: NDArray, upper: NDArray, central: bool = False) -> tuple[NDArray, NDArray]:
+def _getJacobian(residual: Callable[[NDArray], NDArray], values: NDArray, lower: NDArray, upper: NDArray, central: bool = False, relative: bool = False, noiseNorm: float = 0.0) -> tuple[NDArray, NDArray]:
     """Calculate the derivatives of the residuals over the varied parameters with finite differences.
 
-    The step of a parameter is a fixed fraction of max(1, abs(value)), the same rule as used by SciPy,
-    and it is directed to stay inside the limits. With central=True the more accurate central differences
-    are used where both steps are inside the limits. The derivatives and the absolute steps are returned.
+    The step of a parameter is a fixed fraction of max(1, abs(value)), the same rule as used by SciPy, or of abs(value)
+    with relative=True. A step is made only inside the limits and it is used only if it gives finite residuals, otherwise
+    the step to the other side is taken. With central=True the more accurate central differences are used where the steps
+    to both sides can be used. When the residuals do not change for the step by more than their rounding errors, estimated
+    from `noiseNorm` (the norm of the data from which the residuals are calculated), the step is enlarged by a factor of 1000,
+    up to four times. The derivatives and the absolute steps are returned.
     """
     import numpy as np
 
-    stepFraction = np.finfo(np.float64).eps ** (1 / 3 if central else 1 / 2)
+    stepFraction = np.sqrt(np.finfo(np.float64).eps)
     residualValues = residual(values)
+    noise = 100 * np.finfo(np.float64).eps * (np.linalg.norm(residualValues) + noiseNorm)
     jacobian = np.empty((residualValues.size, values.size), dtype=np.float64)
     steps = np.empty(values.size, dtype=np.float64)
     for idx in range(values.size):
-        step = stepFraction * max(1.0, abs(values[idx])) * (1.0 if values[idx] >= 0 else -1.0)
-        steps[idx] = abs(step)
-        insideForward = lower[idx] <= values[idx] + step <= upper[idx]
-        insideBackward = lower[idx] <= values[idx] - step <= upper[idx]
-        valuesForward, valuesBackward = values.copy(), values.copy()
-        valuesForward[idx] += step
-        valuesBackward[idx] -= step
-        if central and insideForward and insideBackward:
-            jacobian[:, idx] = (residual(valuesForward) - residual(valuesBackward)) / (valuesForward[idx] - valuesBackward[idx])
-        elif insideForward or not insideBackward:
-            jacobian[:, idx] = (residual(valuesForward) - residualValues) / (valuesForward[idx] - values[idx])
+        scale = abs(values[idx]) if (relative and values[idx] != 0) else max(1.0, abs(values[idx]))
+        step = stepFraction * scale * (1.0 if values[idx] >= 0 else -1.0)
+        residualSteps: dict[int, tuple[float, NDArray]] = {}
+        for attempt in range(5):
+            # residuals for the steps to both sides (central differences) or to the first side which can be used
+            residualStepsAttempt: dict[int, tuple[float, NDArray]] = {}
+            for direction in [1, -1]:
+                valuesStep = values.copy()
+                valuesStep[idx] += direction * step
+                if lower[idx] <= valuesStep[idx] <= upper[idx]:
+                    residualStep = residual(valuesStep)
+                    if np.all(np.isfinite(residualStep)):
+                        residualStepsAttempt[direction] = (float(valuesStep[idx]), residualStep)
+                if not central and residualStepsAttempt:
+                    break
+            if not residualStepsAttempt:
+                break
+            residualSteps, steps[idx] = residualStepsAttempt, abs(step)
+            # a larger step when the residuals do not change by more than their rounding errors
+            if noiseNorm > 0 and all(np.linalg.norm(residualStep - residualValues) <= noise for valueStep, residualStep in residualSteps.values()):
+                step = step * 1E3
+            else:
+                break
+        if central and len(residualSteps) == 2:
+            jacobian[:, idx] = (residualSteps[1][1] - residualSteps[-1][1]) / (residualSteps[1][0] - residualSteps[-1][0])
+        elif residualSteps:
+            valueStep, residualStep = next(iter(residualSteps.values()))
+            jacobian[:, idx] = (residualStep - residualValues) / (valueStep - values[idx])
         else:
-            jacobian[:, idx] = (residual(valuesBackward) - residualValues) / (valuesBackward[idx] - values[idx])
+            raise _ModelEvaluationError(f"The derivative over the parameter number {idx + 1} of the varied parameters cannot be calculated around its value {values[idx]}, "
+                                        "because the model function returns non-finite values there or the limits of the parameter leave no room for a step.")
     return jacobian, steps
 
 
@@ -264,10 +290,11 @@ class fitResult:
     func : callable
         The fitted model function.
     data : numpy.array or SimpleITK Image
-        The data given to the fit: a float64 numpy array, or the SimpleITK image.
+        The data given to the fit: a float64 numpy array (a copy of the given data, with NaN
+        for the masked elements of a masked array), or the SimpleITK image.
     pos : numpy.array, tuple of numpy.array or None
-        The positions of the data points given to the fit. It is None when
-        the data is a SimpleITK image.
+        The positions of the data points given to the fit, as float64 numpy arrays (copies).
+        It is None when the data is a SimpleITK image.
     dataError : scalar, numpy.array, SimpleITK Image or None
         The uncertainties of the data points given to the fit.
     params : dict
@@ -331,6 +358,7 @@ class fitResult:
         self._usedArr: NDArray = kwargs["usedArr"]  # boolean array of the data points used in the fit
         self._img: SITKImage | None = kwargs["img"]  # the data image, or None when the data is an array
         self._bestFitArr: NDArray | None = None
+        self._stepRelative: bool = kwargs["stepRelative"]  # True if the steps of the numerical derivatives are relative to the parameter values
 
     def __repr__(self) -> str:
         strValues = ", ".join([f"{name}={param.value:g}" for name, param in self.params.items()])
@@ -494,6 +522,8 @@ class fitResult:
 
         posArrs, shape, img = self._getPositions(pos)
         posPoints = [np.broadcast_to(posArr, shape).reshape(-1) for posArr in posArrs]
+        for posPoint in posPoints:
+            posPoint.setflags(write=False)
         std = self._getStd(lambda values: self._model.evalPoints(posPoints, values), list(self.params))
         return self._toInputFormat(np.array(np.broadcast_to(std, (int(np.prod(shape, dtype=int)),))).reshape(shape), img)
 
@@ -681,7 +711,7 @@ class fitResult:
         valuesBest = self.bestValues
         jacobian, _ = _getJacobian(lambda valuesFree: function({**valuesBest, **dict(zip(namesFree, [float(value) for value in valuesFree]))}),
                                    np.array([valuesBest[name] for name in namesFree]),
-                                   np.array([self.params[name].min for name in namesFree], dtype=np.float64), np.array([self.params[name].max for name in namesFree], dtype=np.float64), central=True)
+                                   np.array([self.params[name].min for name in namesFree], dtype=np.float64), np.array([self.params[name].max for name in namesFree], dtype=np.float64), central=True, relative=self._stepRelative)
         # variance as J C J^T for each element of the function result (a negative value can result only from rounding errors)
         return np.sqrt(np.clip(np.einsum("ij,jk,ik->i", jacobian, covarFree, jacobian), 0, None))
 
@@ -716,10 +746,13 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
             if not ft._imgTypeChecker.isSITK(mask):
                 raiseLogged(TypeError(f"The mask must be a SimpleITK image when the data is a SimpleITK image but an object of type '{type(mask)}' was given."))
             imgMask = cast(SITKImage, mask)
-            ft._imgTypeChecker.isSITK_maskBinary(imgMask, raiseError=True)
+            # a binary mask of any dimension (the statistics filter used by the checker of binary masks does not work for 4D images)
+            maskArr = None if ("vector" in imgMask.GetPixelIDTypeAsString() or "label" in imgMask.GetPixelIDTypeAsString()) else sitk.GetArrayFromImage(imgMask)
+            if maskArr is None or imgMask.GetPixelID() != sitk.sitkUInt8 or not np.all((maskArr == 0) | (maskArr == 1)):
+                raiseLogged(TypeError("The mask image must describe a binary mask, i.e. it must be of type '8-bit unsigned integer' and contain only voxels with values 0 or 1."))
             if not ft.compareImgFoR(img, imgMask):
                 raiseLogged(ValueError("The mask must have the same frame of reference (size, origin, spacing and direction) as the data image."))
-            maskArr = sitk.GetArrayFromImage(imgMask).astype(bool)
+            maskArr = maskArr.astype(bool)
 
         errorArr = None
         if dataError is not None:
@@ -783,6 +816,9 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
 
     # ---------- data points used in the fit ----------
     usedArr = np.isfinite(dataArr)
+    if img is None:
+        for posArr in posArrs:
+            usedArr &= np.isfinite(np.broadcast_to(posArr, dataArr.shape))
     if maskArr is not None:
         usedArr &= maskArr
     with np.errstate(invalid="ignore"):
@@ -824,9 +860,11 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         the dimension of the image. The function is always called with one-dimensional
         float64 numpy arrays of the same length as the positions (one element for each
         point) and with numbers as the parameters, and must return an array with one value
-        for each point (or a single number for all the points).
+        for each point (or a single number for all the points). The position arrays are
+        read-only, therefore, the function must not modify them in place.
     data : array_like or SimpleITK Image
         Data to be fitted: an array of any shape or a SimpleITK image of a scalar pixel type.
+        The masked elements of a numpy masked array are not used.
     pos : array_like or tuple of array_like, optional
         Positions of the data points. It is required when `data` is an array, in the form
         of a single array for a model of a single position argument, or of a tuple of N
@@ -902,19 +940,23 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     -----
     **Excluded data points.** The following data points are not used in the fit: the points
     outside the `mask`, the points with the data values outside the `dataRange`, the points with
-    non-finite data values (NaN or infinite), and the points with a non-finite, zero or negative
-    `dataError`. They are removed from the data before the fit, therefore, they are not counted in
-    the number of data points and do not influence the uncertainties of the parameters. The fitted model
-    (`bestFit` of the result) is nevertheless calculated for all the data points, and `usedMask` of
-    the result shows which points were used.
+    non-finite data values or positions (NaN or infinite), the points with a non-finite, zero or
+    negative `dataError`, and the masked elements when the data, the positions or `dataError` are
+    numpy masked arrays. They are removed from the data before the fit, therefore, they are not
+    counted in the number of data points and do not influence the uncertainties of the parameters.
+    The fitted model (`bestFit` of the result) is nevertheless calculated for all the data points,
+    and `usedMask` of the result shows which points were used.
 
     **Algorithm.** The fit is made with `scipy.optimize.least_squares`. If no varied parameter has
     a limit, the Levenberg-Marquardt algorithm of MINPACK is used (method 'lm'). Otherwise,
     the Trust Region Reflective algorithm is used (method 'trf'), which keeps the parameters inside
     the limits during the whole fit. The derivatives of the model over the parameters are calculated
     numerically, with a step of about 1.5e-8 of the parameter value, but not smaller than 1.5e-8.
-    Therefore, the parameters on which the model depends non-linearly should not be many orders
-    of magnitude smaller than one (e.g. a width should not be given as 1e-9 m but as 1 nm).
+    The step is enlarged when the model does not change measurably for it, e.g. for a parameter
+    starting from zero in data of very large values. The same steps are used for the uncertainties.
+    Therefore, the parameters on which the model depends non-linearly should not be smaller than
+    about 1e-6 (e.g. a width should not be given as 1e-9 m but as 1 nm). For smaller parameters,
+    steps relative to the parameter values can be requested with `solverOptions`, e.g. {"diff_step": 1e-8}.
     The algorithm, its tolerances and the calculation of the derivatives can be changed with `solverOptions`.
 
     **Uncertainties.** The uncertainties of the parameters (`stderr`) are one standard deviation,
@@ -922,19 +964,24 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     `absoluteError` equal to False, the covariance matrix is scaled by the reduced chi-square
     of the fit, i.e. the uncertainties of the data are estimated from the scatter of the data
     around the fitted model. With `absoluteError` equal to True, it is not scaled. A parameter which
-    ended on its limit has no uncertainty (NaN) and is marked with `atLimit`. The uncertainties
-    of the other parameters are then calculated as if it was fixed at the limit. If the data
-    do not determine all the parameters (e.g. the rotation of a round spot), no uncertainties
-    are given and a warning is logged.
+    ended on its limit has no uncertainty (NaN) and is marked with `atLimit`. A parameter is taken
+    as ended on a limit when it is closer to the limit than a tenth of its uncertainty (calculated
+    for the other parameters kept fixed) and the fit without the limit would go beyond it.
+    The uncertainties of the other parameters are then calculated as if it was fixed at the limit. If the data do not determine all the parameters
+    (e.g. the rotation of a round spot), no uncertainties are given and a warning is logged.
 
-    **No convergence.** If the fit does not converge, e.g. the maximum number of the model evaluations
-    is reached or the model function fails or returns non-finite values during the fit, no error
-    is raised: a warning is logged and the result has `success` equal to False, with the best
-    values of the parameters found so far and without uncertainties.
+    **No convergence.** If the fit does not converge, e.g. the maximum number of the solver steps
+    is reached or the model function raises an error during the fit, no error is raised: a warning
+    is logged and the result has `success` equal to False, with the best values of the parameters
+    found so far and without uncertainties. Parameter values for which the model function returns
+    non-finite values (e.g. outside the domain of a square root or a logarithm) are not accepted
+    by the solver, which then tries a smaller step, so the fit goes on.
 
-    **Memory.** The model function is calculated for the used data points only, but the derivatives need
-    an array of the number of the used points times the number of the varied parameters (and a few
-    times more with limits), which can be gigabytes for an image of tens of millions of voxels.
+    **Memory.** The data, the positions and `dataError` given as arrays are copied, so the result does
+    not change when they are changed after the fit. The model function is calculated for the used
+    data points only, but the derivatives need an array of the number of the used points times
+    the number of the varied parameters (and a few times more with limits), which can be gigabytes
+    for an image of tens of millions of voxels.
 
     Examples
     --------
@@ -1020,9 +1067,12 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     dataUsed = dataArr[usedArr]
     errorUsed = None if errorArr is None else errorArr[usedArr]
     valuesFixed = {name: param.value for name, param in fitParams.items() if not param.vary}
+    for posArr in posUsed:
+        posArr.setflags(write=False)  # the same arrays are given to the model function at every call, so it must not change them
+    dataNorm = float(np.linalg.norm(dataUsed if errorUsed is None else dataUsed / errorUsed))  # scale of the rounding errors of the residuals
     state: dict[str, Any] = {"fevNo": 0, "bestChiSquare": np.inf, "bestValues": None, "lastValues": None, "lastResidual": None, "fitting": False}
 
-    def residual(valuesVaried: NDArray) -> NDArray:
+    def residual(valuesVaried: NDArray, track: bool = True) -> NDArray:
         # the residuals for the last values are reused, when the solver asks for the derivatives after the residuals
         # (copies are returned, because the solver can modify the residuals in place)
         if state["lastValues"] is not None and np.array_equal(valuesVaried, state["lastValues"]):
@@ -1030,20 +1080,20 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         values = {**valuesFixed, **dict(zip(varNames, [float(value) for value in valuesVaried]))}
         state["fevNo"] += 1
         if state["fitting"]:
-            # a failure of the model during the fit ends the fit without raising an error
+            # an error raised by the model during the fit ends the fit without raising the error (non-finite values of the model
+            # are given to the solver, which does not accept such a step)
             try:
                 modelUsed = model.evalPoints(posUsed, values)
             except Exception as error:
                 raise _ModelEvaluationError(f"The model function raised the error '{type(error).__name__}: {error}' for the parameter values {values}.")
-            if not np.all(np.isfinite(modelUsed)):
-                raise _ModelEvaluationError(f"The model function returned non-finite values for the parameter values {values}.")
         else:
             modelUsed = model.evalPoints(posUsed, values)
-        residualValues = modelUsed - dataUsed
-        if errorUsed is not None:
-            residualValues = residualValues / errorUsed
-        chiSquareValues = float(np.sum(residualValues**2))
-        if np.isfinite(chiSquareValues) and chiSquareValues < state["bestChiSquare"]:
+        with np.errstate(over="ignore", invalid="ignore"):
+            residualValues = modelUsed - dataUsed
+            if errorUsed is not None:
+                residualValues = residualValues / errorUsed
+            chiSquareValues = float(np.sum(residualValues**2))
+        if track and np.isfinite(chiSquareValues) and chiSquareValues < state["bestChiSquare"]:
             state["bestChiSquare"], state["bestValues"] = chiSquareValues, np.array(valuesVaried, dtype=np.float64)
         state["lastValues"], state["lastResidual"] = np.array(valuesVaried, dtype=np.float64), residualValues
         return residualValues.copy()
@@ -1051,6 +1101,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     valuesStart = np.array([fitParams[name].value for name in varNames], dtype=np.float64)
     lower = np.array([fitParams[name].min for name in varNames], dtype=np.float64)
     upper = np.array([fitParams[name].max for name in varNames], dtype=np.float64)
+    state["bestValues"] = valuesStart.copy()
     if not np.all(np.isfinite(residual(valuesStart))):
         raiseLogged(ValueError(f"The model function returns non-finite values for the start values of the parameters {dict(zip(model.paramNames, [param.value for param in fitParams.values()]))}."))
 
@@ -1066,6 +1117,8 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     options = dict(solverOptions)
     isLimited = bool(np.any(np.isfinite(lower)) or np.any(np.isfinite(upper)))
     method = options.pop("method", "trf" if isLimited else "lm")
+    if options.get("jac", None) == "cs":
+        raiseLogged(ValueError("The option 'jac' equal to 'cs' (complex step) is not supported. Use '2-point', '3-point' or a function."))
     if method not in ["lm", "trf", "dogbox"]:
         raiseLogged(ValueError(f"The method '{method}' is not recognised. Only 'lm', 'trf' and 'dogbox' are available."))
     if method == "lm" and isLimited:
@@ -1074,7 +1127,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     options.setdefault("x_scale", "jac")
     isJacobianOwn = ("jac" not in options) and ("diff_step" not in options)
     if isJacobianOwn:
-        options["jac"] = lambda valuesVaried: _getJacobian(residual, valuesVaried, lower, upper)[0]
+        options["jac"] = lambda valuesVaried: _getJacobian(lambda valuesProbe: residual(valuesProbe, track=False), valuesVaried, lower, upper, noiseNorm=dataNorm)[0]
     if method != "lm":
         options["bounds"] = (lower, upper)
         # the default tolerance of the gradient is absolute, which stops the fit at the start values for data of small values (e.g. 1E-10)
@@ -1087,6 +1140,8 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         valuesBest = np.array(solverResult.x, dtype=np.float64)
         success = bool(solverResult.status > 0)
         message = str(solverResult.message)
+        if not np.all(np.isfinite(residual(valuesBest, track=False))):
+            valuesBest, success, message = state["bestValues"], False, "The fit ended at parameter values for which the model function returns non-finite values."
     except _ModelEvaluationError as error:
         valuesBest = state["bestValues"]
         success = False
@@ -1115,7 +1170,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         jacobianNoise = np.zeros(varNo)
         try:
             if isJacobianOwn:
-                jacobian, steps = _getJacobian(residual, valuesBest, lower, upper, central=True)
+                jacobian, steps = _getJacobian(lambda valuesProbe: residual(valuesProbe, track=False), valuesBest, lower, upper, central=True, noiseNorm=dataNorm)
                 # level of the rounding errors of the numerical derivatives: derivatives not larger than that mean no dependence on the parameter
                 modelScaled = residualBest + (dataUsed if errorUsed is None else dataUsed / errorUsed)
                 jacobianNoise = 100 * np.finfo(np.float64).eps * np.linalg.norm(modelScaled) / steps
@@ -1127,9 +1182,13 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         covarScale = 1.0 if absoluteError else redChiSquare
         covarVaried = _getCovariance(jacobian, jacobianNoise)
 
-        # parameters which ended on a limit: closer to the limit than a millionth of their uncertainty (calculated as if there was no limit)
+        # parameters which ended on a limit: closer to the limit than a tenth of their uncertainty, while the best values without the limits
+        # (one Gauss-Newton step from the solution) would be beyond the limit. The uncertainty is here the one for the other parameters
+        # kept fixed, which is not enlarged by the correlations between the parameters.
         if covarVaried is not None:
-            atLimit = np.minimum(valuesBest - lower, upper - valuesBest) <= 1E-6 * np.sqrt(np.diag(covarVaried) * covarScale)
+            valuesFree = valuesBest - covarVaried @ (jacobian.T @ residualBest)
+            stderrConditional = np.sqrt(covarScale) / np.linalg.norm(jacobian, axis=0)
+            atLimit = (np.minimum(valuesBest - lower, upper - valuesBest) <= 0.1 * stderrConditional) & ((valuesFree < lower) | (valuesFree > upper))
         elif method != "lm" and solverResult is not None:
             atLimit = np.asarray(solverResult.active_mask) != 0
         else:
@@ -1144,7 +1203,8 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         # uncertainties of the parameters which did not end on a limit
         if covarVaried is None:
             if not atLimit.all():
-                _logger.warning("The data do not determine all the varied parameters (the model does not depend on a parameter or some parameters have the same effect). "
+                _logger.warning("The data do not determine all the varied parameters: the model does not depend on a parameter, some parameters have the same effect, "
+                                "or the parameters are too strongly correlated (e.g. the coefficients of a polynomial of positions far from zero). "
                                 "The uncertainties of the parameters are not calculated.")
         else:
             covarVaried = covarVaried * covarScale
@@ -1159,7 +1219,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
 
     result = fitResult(func=func, data=dataGiven, pos=posGiven, dataError=dataError, params=fitParams, varNames=varNames, covar=covar, correl=correl,
                        chiSquare=chiSquare, redChiSquare=redChiSquare, nData=dataNo, nVarys=varNo, nFree=freeNo, nFev=fevNo, success=success, message=message, method=method,
-                       model=model, dataArr=dataArr, posArrs=posArrs, usedArr=usedArr, img=img)
+                       model=model, dataArr=dataArr, posArrs=posArrs, usedArr=usedArr, img=img, stepRelative="diff_step" in solverOptions)
 
     if displayInfo:
         _logger.info(result.report())

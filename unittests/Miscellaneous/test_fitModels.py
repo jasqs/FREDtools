@@ -152,6 +152,25 @@ class test_modelPolynomial(unittest.TestCase):
             ft.fit(ft.modelPolynomial(2), vec, pos, params={"c0": 0, "c1": 0, "c2": 1, "c3": 1})
 
 
+    def test_modelPolynomial_pickle(self):
+        """The model function and a fit result using it can be pickled, e.g. to be returned from another process."""
+        import pickle
+        import inspect
+        polynomial = ft.modelPolynomial(3)
+        polynomialLoaded = pickle.loads(pickle.dumps(polynomial))
+        self.assertEqual(list(inspect.signature(polynomialLoaded).parameters), ["x", "c0", "c1", "c2", "c3"])
+        self.assertEqual(polynomialLoaded.__name__, "polynomial3")
+        x = np.linspace(-3, 4, 15)
+        self.assertTrue(np.array_equal(polynomialLoaded(x, 1.5, -2.0, 0.5, 0.25), polynomial(x, 1.5, -2.0, 0.5, 0.25)))
+        vec = 1.5 - 2.0 * x + 0.5 * x**2 + 0.25 * x**3 + np.random.default_rng(1).normal(0, 0.3, x.size)
+        result = ft.fit(polynomial, vec, x, params=ft.guessPolynomial(vec, x, 3))
+        resultLoaded = pickle.loads(pickle.dumps(result))
+        self.assertEqual(resultLoaded.bestValues, result.bestValues)
+        self.assertTrue(np.array_equal(resultLoaded.bestFit, result.bestFit))
+        self.assertTrue(np.array_equal(resultLoaded.eval(np.array([0.0, 1.0])), result.eval(np.array([0.0, 1.0]))))
+        self.assertEqual(resultLoaded.report(), result.report())
+
+
 class test_guessGauss1D(unittest.TestCase):
 
     def setUp(self):

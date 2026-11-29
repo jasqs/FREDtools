@@ -180,7 +180,6 @@ def modelPolynomial(degree: NonNegativeInt) -> Callable[..., NDArray]:
     >>> result.bestValues
     {'c0': 1.0823631508167932, 'c1': 0.006599407074944046, 'c2': 1.9998406980262358}
     """
-    import inspect
     import numpy as np
 
     if isinstance(degree, (bool, np.bool_)) or not isinstance(degree, (int, np.integer)):
@@ -188,22 +187,41 @@ def modelPolynomial(degree: NonNegativeInt) -> Callable[..., NDArray]:
     if degree < 0:
         raiseLogged(ValueError(f"The degree of the polynomial must not be negative but {degree} was given."))
 
-    names = [f"c{idx}" for idx in range(int(degree) + 1)]
-    signature = inspect.Signature([inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD) for name in ["x"] + names])
+    return _polynomial(int(degree))
 
-    def polynomial(*args, **kwargs) -> NDArray:
-        arguments = signature.bind(*args, **kwargs).arguments
+
+class _polynomial:
+    """Model function of a polynomial of a given degree, polynomial(x, c0, c1, ..., cN), created by `modelPolynomial`.
+
+    It is an object of a class defined in the module, and not a function defined inside `modelPolynomial`,
+    so that it can be pickled, e.g. to return a fit result from another process.
+    """
+
+    def __init__(self, degree: int):
+        import inspect
+
+        self.degree = degree
+        self._names = [f"c{idx}" for idx in range(degree + 1)]
+        self.__name__ = f"polynomial{degree}"
+        self.__doc__ = f"Polynomial of degree {degree}: " + " + ".join(["c0", "c1 * x"][:degree + 1] + [f"c{idx} * x^{idx}" for idx in range(2, degree + 1)]) + "."
+        self.__signature__ = inspect.Signature([inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD) for name in ["x"] + self._names])
+
+    def __repr__(self) -> str:
+        return f"<model function {self.__name__}{self.__signature__}>"
+
+    def __reduce__(self):
+        return (_polynomial, (self.degree,))
+
+    def __call__(self, *args, **kwargs) -> NDArray:
+        import numpy as np
+
+        arguments = self.__signature__.bind(*args, **kwargs).arguments
         x = np.asarray(arguments["x"], dtype=np.float64)
         # Horner's method, starting from the coefficient of the highest power
         values = np.zeros(x.shape, dtype=np.float64)
-        for name in reversed(names):
+        for name in reversed(self._names):
             values = values * x + arguments[name]
         return values
-
-    polynomial.__signature__ = signature  # type: ignore
-    polynomial.__name__ = polynomial.__qualname__ = f"polynomial{int(degree)}"
-    polynomial.__doc__ = f"Polynomial of degree {int(degree)}: " + " + ".join(["c0", "c1 * x"][:int(degree) + 1] + [f"c{idx} * x^{idx}" for idx in range(2, int(degree) + 1)]) + "."
-    return polynomial
 
 
 def _getGuessData(data: Any, pos: Any, mask: Any, dataRange: Any, posNo: int, pointsNoMin: int) -> tuple[list[NDArray], NDArray]:

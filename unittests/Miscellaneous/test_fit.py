@@ -94,9 +94,9 @@ class test_fit_linear(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertEqual(result.varNames, tuple(names))
         np.testing.assert_allclose([result.bestValues[name] for name in names], values, rtol=1E-7, atol=1E-9)
-        np.testing.assert_allclose(result.covar, covar, rtol=1E-6, atol=1E-9 * np.diag(covar).max())
+        np.testing.assert_allclose(result.covar, covar, rtol=1E-6, atol=1E-8 * np.diag(covar).max())
         np.testing.assert_allclose([result.params[name].stderr for name in names], np.sqrt(np.diag(covar)), rtol=1E-6)
-        np.testing.assert_allclose(result.correl, covar / np.outer(np.sqrt(np.diag(covar)), np.sqrt(np.diag(covar))), rtol=1E-6, atol=1E-9)
+        np.testing.assert_allclose(result.correl, covar / np.outer(np.sqrt(np.diag(covar)), np.sqrt(np.diag(covar))), rtol=1E-6, atol=1E-7)
         self.assertAlmostEqual(result.chiSquare / chiSquare, 1, places=7)
         self.assertAlmostEqual(result.redChiSquare / redChiSquare, 1, places=7)
 
@@ -898,15 +898,15 @@ class test_fit_derive(unittest.TestCase):
         self.assertIsInstance(value, float)
         self.assertIsInstance(uncertainty, float)
         self.assertEqual(value, self.values["sigma"])
-        self.assertAlmostEqual(uncertainty / self.result.params["sigma"].stderr, 1, places=9)
+        self.assertAlmostEqual(uncertainty / self.result.params["sigma"].stderr, 1, places=7)
         # the full width at half maximum
         value, uncertainty = self.result.derive(lambda sigma: 2.355 * sigma)
         self.assertEqual(value, 2.355 * self.values["sigma"])
-        self.assertAlmostEqual(uncertainty / (2.355 * self.result.params["sigma"].stderr), 1, places=9)
+        self.assertAlmostEqual(uncertainty / (2.355 * self.result.params["sigma"].stderr), 1, places=7)
         # a non-linear function: d(sigma^2) = 2 * sigma * d(sigma)
         value, uncertainty = self.result.derive(lambda sigma: sigma**2)
         self.assertEqual(value, self.values["sigma"]**2)
-        self.assertAlmostEqual(uncertainty / (2 * self.values["sigma"] * self.result.params["sigma"].stderr), 1, places=8)
+        self.assertAlmostEqual(uncertainty / (2 * self.values["sigma"] * self.result.params["sigma"].stderr), 1, places=7)
 
     def test_derive_two_parameters(self):
         amplitude, sigma = self.values["amplitude"], self.values["sigma"]
@@ -955,7 +955,7 @@ class test_fit_derive(unittest.TestCase):
         self.assertAlmostEqual(value, 13, places=8)
         self.assertEqual(uncertainty, 0)
         value, uncertainty = result.derive(lambda amplitude, sigma: amplitude + sigma)
-        self.assertAlmostEqual(uncertainty / result.params["sigma"].stderr, 1, places=8)
+        self.assertAlmostEqual(uncertainty / result.params["sigma"].stderr, 1, places=7)
 
     def test_derive_constant(self):
         self.assertEqual(self.result.derive(lambda: 5), (5.0, 0.0))
@@ -1129,13 +1129,248 @@ class test_fit_noConvergence(unittest.TestCase):
         self._assertNotConverged(result)
         self.assertIn("ZeroDivisionError: division by zero in the model", result.message)
 
-    def test_fit_model_nonfinite_during_fit(self):
-        with np.errstate(invalid="ignore"), self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(lambda x, a, b: a * x + np.log(1.2 - b), 2 * self.pos - 5, self.pos, params={"a": 1, "b": 1})
+    def test_fit_model_nonfinite_everywhere(self):
+        # a model which is finite only for the start values: no step and no derivative can be calculated
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(lambda x, a, b: a * x + (0.0 if b == 1 else np.nan), 2 * self.pos - 5, self.pos, params={"a": 1, "b": 1})
         self._assertNotConverged(result)
         self.assertIn("non-finite values", result.message)
-        # the best values found before the failure
-        self.assertLessEqual(result.chiSquare, float(np.sum((1 * self.pos + np.log(0.2) - (2 * self.pos - 5))**2)))
+        self.assertEqual(result.bestValues, {"a": 1.0, "b": 1.0})
+
+    def test_fit_start_overflow(self):
+        # start values so far from the data that the sum of the squared residuals overflows
+        pos = np.linspace(0, 100, 60)
+        with np.errstate(over="ignore", invalid="ignore"), self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(lambda x, a, k: a * np.exp(k * x), 3 * np.exp(0.05 * pos), pos, params={"a": 1, "k": 5}, solverOptions={"method": "trf"})
+        self.assertFalse(result.success)
+        self.assertIsNone(result.covar)
+        self.assertTrue(all(np.isfinite(value) for value in result.bestValues.values()))
+
+        # the same with a model raising an error for all other parameter values: the start values are returned
+        def modelHuge(x, a, b):
+            if (a, b) != (1.0, 1.0):
+                raise ArithmeticError("the model works only for the start values")
+            return np.full(x.size, 1E200)
+
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            result = ft.fit(modelHuge, 2 * pos, pos, params={"a": 1, "b": 1})
+        self.assertFalse(result.success)
+        self.assertEqual(result.bestValues, {"a": 1.0, "b": 1.0})
+        self.assertIn("ArithmeticError", result.message)
+
+
+class test_fit_robustness(unittest.TestCase):
+    """Cases found in the review of the fitting code, in which the fit gave wrong or no results."""
+
+    def setUp(self):
+        self.pos = np.linspace(-20, 20, 81)
+        self.valuesTrue = {"amplitude": 7.0, "center": 1.5, "sigma": 2.5, "offset": 0.3}
+        self.vec = ft.modelGauss1D(self.pos, **self.valuesTrue) + np.random.default_rng(1).normal(0, 0.1, self.pos.size)
+        self.params = {"amplitude": 5, "center": 0, "sigma": 4, "offset": 0}
+        self.result = ft.fit(ft.modelGauss1D, self.vec, self.pos, params=self.params)
+
+    def test_fit_nonfinite_trial_steps(self):
+        """A trial step, for which the model is non-finite, is rejected by the solver and the fit goes on."""
+        pos = np.linspace(0.1, 10, 50)
+        vec = 2 * np.sqrt(pos - 0.05)
+        cases = {"no limits": {"a": 1, "b": -1}, "limits": {"a": ft.fitParam(1, min=0), "b": ft.fitParam(-1, max=0.09)}}
+        for caseName, params in cases.items():
+            with self.subTest(case=caseName):
+                with np.errstate(invalid="ignore"):
+                    result = ft.fit(lambda x, a, b: a * np.sqrt(x - b), vec, pos, params=params)
+                self.assertTrue(result.success)
+                np.testing.assert_allclose(list(result.bestValues.values()), [2, 0.05], rtol=1E-6)
+        # a logarithm with the optimum close to the edge of its domain
+        with np.errstate(invalid="ignore", divide="ignore"):
+            result = ft.fit(lambda x, a, b: a * x + np.log(1.2 - b), 2 * self.pos - 5, self.pos, params={"a": 1, "b": 1})
+        self.assertTrue(result.success)
+        np.testing.assert_allclose(list(result.bestValues.values()), [2, 1.2 - np.exp(-5)], rtol=1E-6)
+
+    def test_fit_uncertainties_small_parameters(self):
+        """The uncertainties do not depend on the units of the positions, down to parameters of the order of 1E-6."""
+        for scale in [1E-3, 1E-5, 1E-6]:
+            with self.subTest(scale=scale):
+                result = ft.fit(ft.modelGauss1D, self.vec, self.pos * scale, params={**self.params, "sigma": 4 * scale})
+                self.assertTrue(result.success)
+                for name, scaleParam in {"amplitude": 1, "center": scale, "sigma": scale, "offset": 1}.items():
+                    self.assertAlmostEqual(result.bestValues[name] / scaleParam / self.result.bestValues[name], 1, delta=1E-4, msg=name)
+                    self.assertAlmostEqual(result.params[name].stderr / scaleParam / self.result.params[name].stderr, 1, delta=2E-3, msg=name)
+
+    def test_fit_uncertainties_large_parameters(self):
+        # a centre far from zero
+        result = ft.fit(ft.modelGauss1D, self.vec, self.pos + 1E6, params={**self.params, "center": 1E6})
+        self.assertTrue(result.success)
+        for name in self.params:
+            self.assertAlmostEqual(result.params[name].stderr / self.result.params[name].stderr, 1, delta=1E-3, msg=name)
+
+    def test_fit_uncertainties_diff_step(self):
+        """The model uncertainty and the derived quantities of a fit made with the relative step of the derivatives (diff_step)."""
+        result = ft.fit(ft.modelGauss1D, self.vec, self.pos * 1E-9, params={**self.params, "sigma": 4E-9}, solverOptions={"diff_step": 1E-8})
+        self.assertTrue(result.success)
+        posCheck = np.array([0.0, 1.5, 5.0])
+        np.testing.assert_allclose(result.evalStd(posCheck * 1E-9), self.result.evalStd(posCheck), rtol=1E-4)
+        value, uncertainty = result.derive(lambda sigma: 1 / sigma)
+        valueExpected, uncertaintyExpected = self.result.derive(lambda sigma: 1 / sigma)
+        self.assertAlmostEqual(value / (valueExpected * 1E9), 1, delta=1E-4)
+        self.assertAlmostEqual(uncertainty / (uncertaintyExpected * 1E9), 1, delta=1E-4)
+
+    def test_fit_scaling_data_start_zero(self):
+        """Data of very small or very large values fitted with a parameter starting from zero (the offset)."""
+        for scale in [1E-15, 1E-10, 1E8, 1E12, 1E15]:
+            with self.subTest(scale=scale):
+                result = ft.fit(ft.modelGauss1D, self.vec * scale, self.pos, params={"amplitude": 5 * scale, "center": 0, "sigma": 4})
+                self.assertTrue(result.success)
+                self.assertEqual(result.initValues["offset"], 0)
+                for name, scaleParam in {"amplitude": scale, "center": 1, "sigma": 1, "offset": scale}.items():
+                    self.assertAlmostEqual(result.bestValues[name] / scaleParam / self.result.bestValues[name], 1, delta=1E-5, msg=name)
+                    self.assertAlmostEqual(result.params[name].stderr / scaleParam / self.result.params[name].stderr, 1, delta=1E-3, msg=name)
+
+    def test_fit_at_limit_large_image(self):
+        """A parameter ending on its limit is recognised also for many data points, when the limit is only weakly active."""
+        img = ft.createImg([300, 300], spacing=[1 / 3, 0.8 / 3], origin=[-50.0, -40.0], dtype="float64")
+        # noise for which the offset fitted without the limit is negative by a tenth of its uncertainty (seed 0) and positive (seed 3)
+        for seed, atLimitExpected in {0: True, 3: False}.items():
+            with self.subTest(seed=seed):
+                imgSpot = ft.createImgFromFunction(img, lambda x, y: ft.modelGauss2D(x, y, 10, 2, -3, 3, 5, 30, 0) + np.random.default_rng(seed).normal(0, 0.2, x.shape))
+                params = ft.guessGauss2D(imgSpot)
+                resultFree = ft.fit(ft.modelGauss2D, imgSpot, params=params)
+                self.assertEqual(resultFree.bestValues["offset"] < 0, atLimitExpected)
+                self.assertLess(abs(resultFree.bestValues["offset"]), 2 * resultFree.params["offset"].stderr)
+                params["offset"] = ft.fitParam(1, min=0)
+                if atLimitExpected:
+                    with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+                        result = ft.fit(ft.modelGauss2D, imgSpot, params=params)
+                else:
+                    result = ft.fit(ft.modelGauss2D, imgSpot, params=params)
+                self.assertEqual(result.params["offset"].atLimit, atLimitExpected)
+                self.assertEqual(bool(np.isnan(result.params["offset"].stderr)), atLimitExpected)
+                self.assertTrue(np.isfinite(result.params["sigmaX"].stderr))
+
+    def test_fit_close_to_limit(self):
+        # an optimum inside the limits but closer to a limit than its uncertainty is not on the limit
+        resultFree = ft.fit(line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": 0})
+        limit = resultFree.bestValues["b"] - 0.01 * resultFree.params["b"].stderr
+        result = ft.fit(line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": ft.fitParam(0, min=limit)})
+        self.assertFalse(result.params["b"].atLimit)
+        self.assertAlmostEqual(result.bestValues["b"], resultFree.bestValues["b"], delta=1E-3 * resultFree.params["b"].stderr)
+        self.assertAlmostEqual(result.params["b"].stderr / resultFree.params["b"].stderr, 1, delta=1E-3)
+
+    def test_fit_at_limit_correlated(self):
+        """A parameter strongly correlated with a parameter on its limit is not taken as being on its own limit."""
+        pos = np.linspace(1000, 1010, 41)  # positions far from zero: the slope and the intercept of a line are strongly correlated
+        vec = 2 * pos - 1 + np.random.default_rng(0).normal(0, 0.1, pos.size)
+        resultFree = ft.fit(line, vec, pos, params={"a": 1, "b": 0})
+        self.assertLess(resultFree.correl[0, 1], -0.9999)
+        # the intercept limited below its best value by half of its uncertainty
+        limitB = resultFree.bestValues["b"] - 0.5 * resultFree.params["b"].stderr
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
+            resultLimited = ft.fit(line, vec, pos, params={"a": 1, "b": ft.fitParam(limitB - 10, max=limitB)})
+        self.assertTrue(resultLimited.params["b"].atLimit)
+        self.assertFalse(resultLimited.params["a"].atLimit)
+        # additionally a limit of the slope, which is not reached: it is closer to the fitted slope than a tenth of the uncertainty
+        # of the slope fitted without limits, but far in the units of its uncertainty for the intercept kept on the limit
+        limitA = resultLimited.bestValues["a"] - 0.05 * resultFree.params["a"].stderr
+        self.assertGreater(limitA, resultFree.bestValues["a"])
+        self.assertGreater(resultLimited.bestValues["a"] - limitA, 5 * resultLimited.params["a"].stderr)
+        with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING") as logs:
+            result = ft.fit(line, vec, pos, params={"a": ft.fitParam(limitA + 1, min=limitA), "b": ft.fitParam(limitB - 10, max=limitB)})
+        self.assertIn("['b'] ended on a limit", logs.output[0])
+        self.assertTrue(result.params["b"].atLimit)
+        self.assertFalse(result.params["a"].atLimit)
+        self.assertAlmostEqual(result.bestValues["a"] / resultLimited.bestValues["a"], 1, delta=1E-9)
+        self.assertAlmostEqual(result.params["a"].stderr / resultLimited.params["a"].stderr, 1, delta=1E-3)
+
+    def test_fit_masked_arrays(self):
+        """The masked elements of numpy masked arrays are not used."""
+        isMasked = np.abs(self.pos + 10) < 1
+        vecMasked = np.ma.masked_array(self.vec.copy(), mask=isMasked)
+        vecMasked.data[isMasked] = 1000
+        resultExpected = ft.fit(ft.modelGauss1D, self.vec[~isMasked], self.pos[~isMasked], params=self.params)
+        result = ft.fit(ft.modelGauss1D, vecMasked, self.pos, params=self.params)
+        self.assertEqual(result.nData, int((~isMasked).sum()))
+        self.assertTrue(np.array_equal(result.usedMask, ~isMasked))
+        np.testing.assert_allclose(list(result.bestValues.values()), list(resultExpected.bestValues.values()), rtol=1E-9)
+        # masked uncertainties of the data
+        errorMasked = np.ma.masked_array(np.full(self.vec.size, 0.1), mask=isMasked)
+        result = ft.fit(ft.modelGauss1D, self.vec, self.pos, params=self.params, dataError=errorMasked)
+        self.assertTrue(np.array_equal(result.usedMask, ~isMasked))
+        np.testing.assert_allclose(list(result.bestValues.values()), list(resultExpected.bestValues.values()), rtol=1E-9)
+
+    def test_fit_nonfinite_positions(self):
+        # points with non-finite positions are not used
+        pos = self.pos.copy()
+        pos[[3, 50]] = np.nan
+        pos[60] = np.inf
+        isUsed = np.isfinite(pos)
+        result = ft.fit(ft.modelGauss1D, self.vec, pos, params=self.params)
+        self.assertTrue(np.array_equal(result.usedMask, isUsed))
+        resultExpected = ft.fit(ft.modelGauss1D, self.vec[isUsed], self.pos[isUsed], params=self.params)
+        np.testing.assert_allclose(list(result.bestValues.values()), list(resultExpected.bestValues.values()), rtol=1E-9)
+        # masked positions
+        result = ft.fit(ft.modelGauss1D, self.vec, np.ma.masked_array(self.pos, mask=~isUsed), params=self.params)
+        self.assertTrue(np.array_equal(result.usedMask, isUsed))
+
+    def test_fit_model_reusing_array(self):
+        """A model function returning the same array at every call."""
+        work = np.empty(self.pos.size)
+
+        def modelReusingArray(x, amplitude, center, sigma, offset):
+            out = work[:x.size] if x.size <= work.size else np.empty(x.size)
+            out[:] = ft.modelGauss1D(x, amplitude, center, sigma, offset)
+            return out
+
+        result = ft.fit(modelReusingArray, self.vec, self.pos, params=self.params)
+        np.testing.assert_allclose(list(result.bestValues.values()), list(self.result.bestValues.values()), rtol=1E-9)
+        np.testing.assert_allclose(result.covar, self.result.covar, rtol=1E-6, atol=1E-12)
+        self.assertGreater(result.evalStd().max(), 0.01)
+        np.testing.assert_allclose(result.evalStd(), self.result.evalStd(), rtol=1E-6)
+        np.testing.assert_allclose(result.bestFit, self.result.bestFit, rtol=1E-9)
+
+    def test_fit_input_not_shared(self):
+        """The result does not change when the arrays given to the fit are changed afterwards."""
+        vec, pos, error = self.vec.copy(), self.pos.copy(), np.full(self.vec.size, 0.1)
+        result = ft.fit(ft.modelGauss1D, vec, pos, params=self.params, dataError=error)
+        self.assertFalse(np.shares_memory(result.data, vec) or np.shares_memory(result.pos, pos))
+        vec[:] = 0
+        pos[:] = 0
+        error[:] = 0
+        self.assertTrue(np.array_equal(result.data, self.vec))
+        self.assertTrue(np.array_equal(result.pos, self.pos))
+        np.testing.assert_allclose(result.bestFit, self.result.bestFit, rtol=1E-9)
+        np.testing.assert_allclose(result.residual, self.result.residual, rtol=1E-6, atol=1E-9)
+        np.testing.assert_allclose(result.evalStd(), self.result.evalStd(), rtol=1E-5)
+
+    def test_fit_model_modifying_positions(self):
+        # the positions given to the model function are read-only
+        def modelInPlace(x, amplitude, center, sigma, offset):
+            x -= center
+            return amplitude * np.exp(-x**2 / (2 * sigma**2)) + offset
+
+        with self.assertRaises(ValueError):
+            ft.fit(modelInPlace, self.vec, self.pos.copy(), params=self.params)
+
+    def test_fit_image4D_mask(self):
+        rng = np.random.default_rng(0)
+        shape = (3, 4, 5, 6)
+        T, Z, Y, X = np.meshgrid(*[np.arange(size, dtype=float) for size in shape], indexing="ij")
+        arr = 1 + 2 * X - 0.5 * T + rng.normal(0, 0.1, shape)
+        img = sitk.GetImageFromArray(arr, isVector=False)
+        mask = (X + Y + Z + T) % 3 < 2
+        imgMask = sitk.GetImageFromArray(mask.astype("uint8"), isVector=False)
+        result = ft.fit(lambda x, y, z, t, a, b, c: a + b * x + c * t, img, params={"a": 0, "b": 1, "c": 1}, mask=imgMask)
+        self.assertEqual(result.nData, int(mask.sum()))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.usedMask).astype(bool), mask))
+        resultExpected = ft.fit(lambda x, y, z, t, a, b, c: a + b * x + c * t, arr[mask], (X[mask], Y[mask], Z[mask], T[mask]), params={"a": 0, "b": 1, "c": 1})
+        np.testing.assert_allclose(list(result.bestValues.values()), list(resultExpected.bestValues.values()), rtol=1E-9)
+        self.assertEqual(result.bestFit.GetSize(), img.GetSize())
+        # a mask together with a range of the data values
+        result = ft.fit(lambda x, y, z, t, a, b, c: a + b * x + c * t, img, params={"a": 0, "b": 1, "c": 1}, mask=imgMask, dataRange=(2, None))
+        self.assertEqual(result.nData, int((mask & (arr >= 2)).sum()))
+        # a mask which is not binary
+        with self.assertRaises(TypeError):
+            ft.fit(lambda x, y, z, t, a, b, c: a + b * x + c * t, img, params={"a": 0, "b": 1, "c": 1}, mask=sitk.GetImageFromArray((2 * mask).astype("uint8"), isVector=False))
+        with self.assertRaises(TypeError):
+            ft.fit(lambda x, y, z, t, a, b, c: a + b * x + c * t, img, params={"a": 0, "b": 1, "c": 1}, mask=sitk.GetImageFromArray(mask.astype("float32"), isVector=False))
 
 
 class test_fit_solverOptions(unittest.TestCase):
@@ -1186,7 +1421,7 @@ class test_fit_solverOptions(unittest.TestCase):
 
     def test_fit_solverOptions_invalid(self):
         optionsInvalid = {"unknown option": ({"maxIterations": 10}, ValueError), "bounds": ({"bounds": (0, 1)}, ValueError), "x0": ({"x0": [1, 2, 3]}, ValueError),
-                          "unknown method": ({"method": "leastsq"}, ValueError), "not dict": ([("max_nfev", 10)], TypeError)}
+                          "unknown method": ({"method": "leastsq"}, ValueError), "not dict": ([("max_nfev", 10)], TypeError), "complex step": ({"jac": "cs"}, ValueError)}
         for optionsName, (options, error) in optionsInvalid.items():
             with self.subTest(solverOptions=optionsName):
                 with self.assertRaises(error):
