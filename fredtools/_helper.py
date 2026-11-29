@@ -4,7 +4,7 @@ from fredtools import getLogger
 _logger = getLogger(__name__)
 
 
-def raiseError(error: Exception) -> NoReturn:
+def raiseLogged(error: Exception) -> NoReturn:
     """Log an error and raise it.
 
     The function logs the message of an error at the ERROR level and raises the error.
@@ -31,7 +31,7 @@ def raiseError(error: Exception) -> NoReturn:
     --------
     >>> def getSquareRoot(value):
     ...     if value < 0:
-    ...         fredtools._helper.raiseError(ValueError(f"The value must not be negative but {value} was given."))
+    ...         fredtools._helper.raiseLogged(ValueError(f"The value must not be negative but {value} was given."))
     ...     return value**0.5
     >>> getSquareRoot(-1)
     ERROR   : fredtools.someModule.getSquareRoot: The value must not be negative but -1 was given.

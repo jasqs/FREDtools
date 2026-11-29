@@ -1,6 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
-from fredtools._helper import raiseError
+from fredtools._helper import raiseLogged
 from fredtools.Miscellaneous.fit import fitParam, _getData
 _logger = getLogger(__name__)
 
@@ -184,9 +184,9 @@ def modelPolynomial(degree: NonNegativeInt) -> Callable[..., NDArray]:
     import numpy as np
 
     if isinstance(degree, (bool, np.bool_)) or not isinstance(degree, (int, np.integer)):
-        raiseError(TypeError(f"The degree of the polynomial must be an integer but '{degree}' of type '{type(degree)}' was given."))
+        raiseLogged(TypeError(f"The degree of the polynomial must be an integer but '{degree}' of type '{type(degree)}' was given."))
     if degree < 0:
-        raiseError(ValueError(f"The degree of the polynomial must not be negative but {degree} was given."))
+        raiseLogged(ValueError(f"The degree of the polynomial must not be negative but {degree} was given."))
 
     names = [f"c{idx}" for idx in range(int(degree) + 1)]
     signature = inspect.Signature([inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD) for name in ["x"] + names])
@@ -214,9 +214,9 @@ def _getGuessData(data: Any, pos: Any, mask: Any, dataRange: Any, posNo: int, po
     dataPrepared = _getData(data, pos, mask, dataRange, None)
     dataArr, posArrs, usedArr = dataPrepared["dataArr"], dataPrepared["posArrs"], dataPrepared["usedArr"]
     if len(posArrs) != posNo:
-        raiseError(ValueError(f"The model has {posNo} position(s) but the data has {len(posArrs)}, i.e. {len(posArrs)} position array(s) were given or the image is of dimension {len(posArrs)}."))
+        raiseLogged(ValueError(f"The model has {posNo} position(s) but the data has {len(posArrs)}, i.e. {len(posArrs)} position array(s) were given or the image is of dimension {len(posArrs)}."))
     if int(usedArr.sum()) < pointsNoMin:
-        raiseError(ValueError(f"At least {pointsNoMin} data points are needed to guess the start values but only {int(usedArr.sum())} are to be used."))
+        raiseLogged(ValueError(f"At least {pointsNoMin} data points are needed to guess the start values but only {int(usedArr.sum())} are to be used."))
     return [np.broadcast_to(posArr, dataArr.shape)[usedArr] for posArr in posArrs], dataArr[usedArr]
 
 
@@ -232,11 +232,11 @@ def _getGaussMoments(positions: list[NDArray], values: NDArray, offset: Numeric 
     from scipy.special import erf
 
     if offset is not None and (isinstance(offset, (bool, np.bool_)) or not isinstance(offset, (int, float, np.integer, np.floating)) or not np.isfinite(offset)):
-        raiseError(TypeError(f"The offset must be a finite number or None but '{offset}' of type '{type(offset)}' was given."))
+        raiseLogged(TypeError(f"The offset must be a finite number or None but '{offset}' of type '{type(offset)}' was given."))
     offsetStart = float(np.percentile(values, 5)) if offset is None else float(offset)
     amplitudeStart = float(values.max()) - offsetStart
     if not amplitudeStart > 0:
-        raiseError(ValueError("The start values cannot be guessed, because the data have no peak: the maximum of the used data points is not above the offset."))
+        raiseLogged(ValueError("The start values cannot be guessed, because the data have no peak: the maximum of the used data points is not above the offset."))
 
     # points of the peak and the fraction of the amplitude above which they are
     level = max(offsetStart + amplitudeStart / 2, float(values.min()))
