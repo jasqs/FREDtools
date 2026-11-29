@@ -1,5 +1,4 @@
 from fredtools._typing import *
-from typing import NoReturn
 from fredtools import getLogger
 _logger = getLogger(__name__)
 

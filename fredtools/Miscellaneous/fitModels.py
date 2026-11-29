@@ -40,12 +40,12 @@ def modelGauss1D(x: ArrayLike, amplitude: Numeric, center: Numeric, sigma: Numer
     Examples
     --------
     Fit the model to a profile given as arrays of positions and values, with the start values
-    guessed from the data and with the offset fitted together with the other parameters:
+    guessed from the data and with the offset fitted together with the other parameters.
 
     >>> params = fredtools.guessGauss1D(vec, pos)
     >>> result = fredtools.fit(fredtools.modelGauss1D, vec, pos, params=params)
 
-    Fit the model without the background, i.e. with the offset fixed to zero:
+    Fit the model without the background, i.e. with the offset fixed to zero.
 
     >>> params = fredtools.guessGauss1D(vec, pos, offset=0)
     >>> result = fredtools.fit(fredtools.modelGauss1D, vec, pos, params=params)
@@ -112,13 +112,13 @@ def modelGauss2D(x: ArrayLike, y: ArrayLike, amplitude: Numeric, centerX: Numeri
 
     Examples
     --------
-    Fit the model to a 2D SimpleITK image of a spot, with the start values guessed from the image:
+    Fit the model to a 2D SimpleITK image of a spot, with the start values guessed from the image.
 
     >>> params = fredtools.guessGauss2D(img)
     >>> result = fredtools.fit(fredtools.modelGauss2D, img, params=params)
 
     Fit a Gaussian with the axes along the X and Y directions and without the background,
-    i.e. with the rotation and the offset fixed to zero:
+    i.e. with the rotation and the offset fixed to zero.
 
     >>> params = fredtools.guessGauss2D(img, offset=0)
     >>> params["rotation"] = fredtools.fitParam(0, vary=False)
@@ -133,7 +133,7 @@ def modelGauss2D(x: ArrayLike, y: ArrayLike, amplitude: Numeric, centerX: Numeri
 
 
 def modelPolynomial(degree: NonNegativeInt) -> Callable[..., NDArray]:
-    """Model of a polynomial of a given degree.
+    """Create a model of a polynomial of a given degree.
 
     The function creates a model function of a polynomial of a given degree, defined
     as: c0 + c1 * x + c2 * x^2 + ... + cN * x^N, where N is the degree. The created
@@ -167,13 +167,13 @@ def modelPolynomial(degree: NonNegativeInt) -> Callable[..., NDArray]:
 
     Examples
     --------
-    Create a model of a parabola and calculate it for the coefficients c0=1, c1=0 and c2=2:
+    Create a model of a parabola and calculate it for the coefficients c0=1, c1=0 and c2=2.
 
     >>> parabola = fredtools.modelPolynomial(2)
     >>> parabola([0, 1, 2], 1, 0, 2)
     array([1., 3., 9.])
 
-    Fit the parabola to data given as arrays of positions and values:
+    Fit the parabola to data given as arrays of positions and values.
 
     >>> params = fredtools.guessPolynomial(vec, pos, 2)
     >>> result = fredtools.fit(parabola, vec, pos, params=params)
@@ -249,8 +249,10 @@ def _getGaussMoments(positions: list[NDArray], values: NDArray, offset: Numeric 
     import numpy as np
     from scipy.special import erf
 
-    if offset is not None and (isinstance(offset, (bool, np.bool_)) or not isinstance(offset, (int, float, np.integer, np.floating)) or not np.isfinite(offset)):
-        raiseLogged(TypeError(f"The offset must be a finite number or None but '{offset}' of type '{type(offset)}' was given."))
+    if offset is not None and (isinstance(offset, (bool, np.bool_)) or not isinstance(offset, (int, float, np.integer, np.floating))):
+        raiseLogged(TypeError(f"The offset must be a number or None but '{offset}' of type '{type(offset)}' was given."))
+    if offset is not None and not np.isfinite(offset):
+        raiseLogged(ValueError(f"The offset must be finite but {offset} was given."))
     offsetStart = float(np.percentile(values, 5)) if offset is None else float(offset)
     amplitudeStart = float(values.max()) - offsetStart
     if not amplitudeStart > 0:
@@ -281,7 +283,7 @@ def _getGaussMoments(positions: list[NDArray], values: NDArray, offset: Numeric 
     return offsetStart, amplitudeStart, center, covariance
 
 
-def guessGauss1D(data: ArrayLike, pos: ArrayLike | None = None, mask: ArrayLike | None = None, dataRange: Sequence[Numeric | None] | None = None, offset: Numeric | None = None) -> dict[str, fitParam]:
+def guessGauss1D(data: ArrayLike, pos: ArrayLike, mask: ArrayLike | None = None, dataRange: Sequence[Numeric | None] | None = None, offset: Numeric | None = None) -> dict[str, fitParam]:
     """Guess the start values of the parameters of the one-dimensional Gaussian model.
 
     The function estimates the parameters of the `modelGauss1D` model from data
@@ -317,7 +319,7 @@ def guessGauss1D(data: ArrayLike, pos: ArrayLike | None = None, mask: ArrayLike 
         If `data`, `pos`, `mask` or `offset` are of a wrong type.
     ValueError
         If `data` is not given with a single array of positions, if fewer than 3 data points are
-        to be used, or if the data have no peak above the offset.
+        to be used, if `offset` is not finite, or if the data have no peak above the offset.
 
     See Also
     --------
@@ -399,7 +401,7 @@ def guessGauss2D(data: ArrayLike | SITKImage, pos: tuple[ArrayLike, ...] | None 
         If `data`, `pos`, `mask` or `offset` are of a wrong type.
     ValueError
         If `data` is not a 2D image or is not given with two arrays of positions, if fewer than 6 data
-        points are to be used, or if the data have no peak above the offset.
+        points are to be used, if `offset` is not finite, or if the data have no peak above the offset.
 
     See Also
     --------
@@ -422,7 +424,7 @@ def guessGauss2D(data: ArrayLike | SITKImage, pos: tuple[ArrayLike, ...] | None 
     Examples
     --------
     Fit a spot in a 2D SimpleITK image without a background, using only the voxels with
-    the values above half of the maximum:
+    the values above half of the maximum.
 
     >>> valueMax = fredtools.getStatistics(img).GetMaximum()
     >>> params = fredtools.guessGauss2D(img, dataRange=(0.5 * valueMax, None), offset=0)
@@ -483,14 +485,14 @@ def guessPolynomial(data: ArrayLike, pos: ArrayLike, degree: NonNegativeInt, mas
 
     See Also
     --------
-    modelPolynomial : model of a polynomial of a given degree.
+    modelPolynomial : create a model of a polynomial of a given degree.
     fit : fit a model function to data.
 
     Notes
     -----
     The same `mask` and `dataRange` should be given here and to `fit`. A polynomial is linear
     in its coefficients, so the start values are calculated directly with the linear least
-    squares method (`numpy.polynomial.polynomial.polyfit`) and are already the best values for
+    squares method (`numpy.polynomial.Polynomial.fit`) and are already the best values for
     the data without uncertainties. The fit is still needed for the uncertainties of the coefficients,
     for the data with uncertainties (`dataError`), or when some coefficients are fixed or limited.
 

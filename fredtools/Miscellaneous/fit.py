@@ -4,7 +4,7 @@ from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
-class _ModelEvaluationError(Exception):
+class _modelEvaluationError(Exception):
     """Raised inside the fit when the model function fails or returns non-finite values for the tested parameter values."""
 
 
@@ -32,11 +32,11 @@ class fitParam:
 
     Attributes
     ----------
-    value : float
+    value : scalar
         Value of the parameter: the start value before the fit and the fitted value in a fit result.
-    min : float
+    min : scalar
         Lower limit of the parameter.
-    max : float
+    max : scalar
         Upper limit of the parameter.
     vary : bool
         True if the parameter is varied in the fit.
@@ -54,14 +54,21 @@ class fitParam:
     fit : fit a model function to data.
     fitResult : result of a fit.
 
+    Notes
+    -----
+    The value, the limits and `vary` are stored as given and can be changed at any time. They are checked
+    by `fit`, which raises an error for values which are not numbers, for a start value which is not finite or
+    is outside the limits, and for a lower limit which is not smaller than the upper limit. In a fit result,
+    the value and the limits are floats.
+
     Examples
     --------
-    A parameter with a start value of 3, which must be positive:
+    A parameter with a start value of 3, which must be positive.
 
     >>> fredtools.fitParam(3, min=0)
     fitParam(value=3.0, min=0.0, max=inf, vary=True)
 
-    A parameter fixed to zero:
+    A parameter fixed to zero.
 
     >>> fredtools.fitParam(0, vary=False)
     fitParam(value=0.0, min=-inf, max=inf, vary=False)
@@ -131,18 +138,22 @@ class _model:
         self.func = func
         self.arguments = arguments
         self.posNo: int = 0
+        self.posNames: list[str] = []
         self.paramNames: list[str] = []
 
-    def setPosNo(self, posNo: int) -> None:
-        """Set the number of the position arguments, which are the first arguments of the model function. The remaining arguments are the parameters."""
+    def setPosNo(self, posNo: int, posReason: str) -> None:
+        """Set the number of the position arguments, which are the first arguments of the model function. The remaining arguments are the parameters.
+        The `posReason` describes in the error messages where the number of the positions comes from."""
         import inspect
 
         if len(self.arguments) < posNo + 1:
-            raiseLogged(ValueError(f"The model function must have {posNo} position argument(s) followed by at least one parameter but it has only {len(self.arguments)} argument(s): {[argument.name for argument in self.arguments]}."))
+            raiseLogged(ValueError(f"The model function must have {posNo} position argument(s), because {posReason}, followed by at least one parameter "
+                                   f"but it has only {len(self.arguments)} argument(s): {[argument.name for argument in self.arguments]}."))
         for argument in self.arguments[:posNo]:
             if argument.kind == inspect.Parameter.KEYWORD_ONLY:
                 raiseLogged(TypeError(f"The first {posNo} argument(s) of the model function are the positions and cannot be keyword-only arguments but '{argument.name}' is."))
         self.posNo = posNo
+        self.posNames = [argument.name for argument in self.arguments[:posNo]]
         self.paramNames = [argument.name for argument in self.arguments[posNo:]]
         self._paramNamesKeyword = [argument.name for argument in self.arguments[posNo:] if argument.kind == inspect.Parameter.KEYWORD_ONLY]
         self._paramNamesPositional = [name for name in self.paramNames if name not in self._paramNamesKeyword]
@@ -248,7 +259,7 @@ def _getJacobian(residual: Callable[[NDArray], NDArray], values: NDArray, lower:
             valueStep, residualStep = next(iter(residualSteps.values()))
             jacobian[:, idx] = (residualStep - residualValues) / (valueStep - values[idx])
         else:
-            raise _ModelEvaluationError(f"The derivative over the parameter number {idx + 1} of the varied parameters cannot be calculated around its value {values[idx]}, "
+            raise _modelEvaluationError(f"The derivative over the parameter number {idx + 1} of the varied parameters cannot be calculated around its value {values[idx]}, "
                                         "because the model function returns non-finite values there or the limits of the parameter leave no room for a step.")
     return jacobian, steps
 
@@ -295,8 +306,9 @@ class fitResult:
     pos : numpy.array, tuple of numpy.array or None
         The positions of the data points given to the fit, as float64 numpy arrays (copies).
         It is None when the data is a SimpleITK image.
-    dataError : scalar, numpy.array, SimpleITK Image or None
-        The uncertainties of the data points given to the fit.
+    dataError : float, numpy.array, SimpleITK Image or None
+        The uncertainties of the data points given to the fit: a float, a float64 numpy array
+        (a copy of the given array, with NaN for the masked elements of a masked array), or the SimpleITK image.
     params : dict
         Dictionary of the parameter names and `fitParam` objects, holding the fitted values,
         their uncertainties, the start values, the limits and the flags telling if a parameter
@@ -364,7 +376,7 @@ class fitResult:
         strValues = ", ".join([f"{name}={param.value:g}" for name, param in self.params.items()])
         return f"fitResult(success={self.success}, method='{self.method}', nData={self.nData}, nVarys={self.nVarys}, chiSquare={self.chiSquare:g}, redChiSquare={self.redChiSquare:g}, bestValues: {strValues})"
 
-    def _toInputFormat(self, arr: NDArray, img: SITKImage | None, mask: bool = False) -> Any:
+    def _toInputFormat(self, arr: NDArray, img: SITKImage | None, mask: bool = False) -> NDArray | SITKImage:
         """Convert an array to a SimpleITK image with the frame of reference of `img`, or return the array if `img` is None."""
         import SimpleITK as sitk
 
@@ -391,25 +403,25 @@ class fitResult:
         return {name: float(param.initValue) for name, param in self.params.items()}
 
     @property
-    def usedMask(self) -> Any:
+    def usedMask(self) -> NDArray | SITKImage:
         """numpy.array or SimpleITK Image: Data points used in the fit, as a boolean array of the shape of the data
         or, when the data is a SimpleITK image, as a binary mask image with the frame of reference of the data."""
         return self._toInputFormat(self._usedArr.copy(), self._img, mask=True)
 
     @property
-    def bestFit(self) -> Any:
+    def bestFit(self) -> NDArray | SITKImage:
         """numpy.array or SimpleITK Image: Fitted model at the positions of all the data points, also of the points excluded
         from the fit, as an array of the shape of the data or, when the data is a SimpleITK image, as a float64 image with
         the frame of reference of the data."""
         return self._toInputFormat(self._getBestFitArr().copy(), self._img)
 
     @property
-    def residual(self) -> Any:
+    def residual(self) -> NDArray | SITKImage:
         """numpy.array or SimpleITK Image: Difference between the data and the fitted model (data - bestFit) at all the data
         points, in the same form as `bestFit`. It is not divided by the uncertainties of the data."""
         return self._toInputFormat(self._dataArr - self._getBestFitArr(), self._img)
 
-    def eval(self, pos: ArrayLike | tuple[ArrayLike, ...] | SITKImage | None = None) -> Any:
+    def eval(self, pos: ArrayLike | tuple[ArrayLike, ...] | SITKImage | None = None) -> NDArray | SITKImage:
         """Calculate the fitted model at given positions.
 
         The method calculates the model function with the fitted values of the
@@ -452,11 +464,11 @@ class fitResult:
 
         Examples
         --------
-        Calculate the fitted model of a profile on a finer grid of positions:
+        Calculate the fitted model of a profile on a finer grid of positions.
 
         >>> profileFine = result.eval(numpy.linspace(-20, 20, 401))
 
-        Calculate the fitted model of an image on the voxels of another image:
+        Calculate the fitted model of an image on the voxels of another image.
 
         >>> imgModel = result.eval(imgOther)
         """
@@ -465,7 +477,7 @@ class fitResult:
         posArrs, shape, img = self._getPositions(pos)
         return self._toInputFormat(self._model.evalGrid(posArrs, self.bestValues, shape=shape), img)
 
-    def evalStd(self, pos: ArrayLike | tuple[ArrayLike, ...] | SITKImage | None = None) -> Any:
+    def evalStd(self, pos: ArrayLike | tuple[ArrayLike, ...] | SITKImage | None = None) -> NDArray | SITKImage:
         """Calculate the standard deviation of the fitted model at given positions.
 
         The method calculates the standard deviation, i.e. the uncertainty, of the fitted
@@ -511,7 +523,7 @@ class fitResult:
         Examples
         --------
         Calculate the fitted model of a profile and its standard deviation on a fine grid of positions,
-        to plot the fitted curve with its uncertainty band:
+        to plot the fitted curve with its uncertainty band.
 
         >>> posFine = numpy.linspace(-20, 20, 401)
         >>> model, modelStd = result.eval(posFine), result.evalStd(posFine)
@@ -527,7 +539,7 @@ class fitResult:
         std = self._getStd(lambda values: self._model.evalPoints(posPoints, values), list(self.params))
         return self._toInputFormat(np.array(np.broadcast_to(std, (int(np.prod(shape, dtype=int)),))).reshape(shape), img)
 
-    def derive(self, func: Callable[..., Any]) -> tuple[Any, Any]:
+    def derive(self, func: Callable[..., Any]) -> tuple[float, float] | tuple[NDArray, NDArray]:
         """Calculate a quantity derived from the fitted parameters with its uncertainty.
 
         The method calculates the value of a function of the fitted parameters,
@@ -569,13 +581,13 @@ class fitResult:
 
         Examples
         --------
-        The full width at half maximum of a fitted Gaussian with its uncertainty:
+        The full width at half maximum of a fitted Gaussian with its uncertainty.
 
         >>> result.derive(lambda sigma: 2.355 * sigma)
-        (5.876487797286922, 0.03657373795407146)
+        (5.876487797286922, 0.0365737380390084)
 
         The ratio of the two widths of a fitted 2D Gaussian. The correlation between the two
-        parameters is taken into account:
+        parameters is taken into account.
 
         >>> ratio, ratioError = result.derive(lambda sigmaX, sigmaY: sigmaX / sigmaY)
         """
@@ -616,24 +628,25 @@ class fitResult:
         Returns
         -------
         str
-            The summary of the fit. Only the correlations with the absolute value of at least 0.1 are listed.
+            The summary of the fit. The lines after the first one are indented with tabulators, as in the other
+            summaries displayed by FREDtools. Only the correlations with the absolute value of at least 0.1 are listed.
 
         Examples
         --------
         >>> print(result.report())
         Fit of the model function 'gauss' with the method 'trf': converged
-            message:              `ftol` termination condition is satisfied.
-            data points used/all: 81/81
-            varied parameters:    3
-            model evaluations:    28
-            chi-square:           0.673
-            reduced chi-square:   0.008629
-            parameters:
-                amplitude = 7.09689 +/- 0.0383 (0.54%), start value 5
-                center    = 1.51582 +/- 0.0155 (1%), start value 0
-                sigma     = 2.49532 +/- 0.0155 (0.62%), start value 4, limits [1e-06, inf]
-            correlations:
-                amplitude, sigma = -0.577
+                message:              `ftol` termination condition is satisfied.
+                data points used/all: 81/81
+                varied parameters:    3
+                model evaluations:    29
+                chi-square:           0.673
+                reduced chi-square:   0.008629
+                parameters:
+                        amplitude = 7.09689 +/- 0.0383 (0.54%), start value 5
+                        center    = 1.51582 +/- 0.0155 (1%), start value 0
+                        sigma     = 2.49532 +/- 0.0155 (0.62%), start value 4, limits [1e-06, inf]
+                correlations:
+                        amplitude, sigma = -0.577
         """
         import numpy as np
 
@@ -648,7 +661,7 @@ class fitResult:
                      "parameters:"]
         nameWidth = max(len(name) for name in self.params)
         for name, param in self.params.items():
-            strParam = f"    {name:<{nameWidth}} = {param.value:.6g}"
+            strParam = f"\t{name:<{nameWidth}} = {param.value:.6g}"
             if not param.vary:
                 strParam += " (fixed)"
             elif param.atLimit:
@@ -668,8 +681,8 @@ class fitResult:
             if correlations:
                 strReport.append("correlations:")
                 pairWidth = max(len(f"{name1}, {name2}") for name1, name2, _ in correlations)
-                strReport.extend([f"    {name1 + ', ' + name2:<{pairWidth}} = {correlation:.3f}" for name1, name2, correlation in correlations])
-        return "\n    ".join(strReport)
+                strReport.extend([f"\t{name1 + ', ' + name2:<{pairWidth}} = {correlation:.3f}" for name1, name2, correlation in correlations])
+        return "\n\t".join(strReport)
 
     def _getPositions(self, pos: Any) -> tuple[Sequence[NDArray], tuple[int, ...], SITKImage | None]:
         """Get the position arrays, the shape to which they are broadcast and the image defining the output format (or None for an array),
@@ -722,7 +735,8 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
 
     A dictionary is returned with: img (the data image or None for an array), dataArr (float64 array of the data), posArrs (tuple of position
     arrays which can be broadcast to the shape of the data), errorArr (float64 array of the uncertainties of the shape of the data, or None),
-    usedArr (boolean array of the data points to be used), dataGiven and posGiven (the data and the positions in the form to be stored in the fit result).
+    usedArr (boolean array of the data points to be used), dataGiven, posGiven and errorGiven (the data, the positions and the uncertainties of the data
+    in the form to be stored in the fit result).
     """
     import numpy as np
     import SimpleITK as sitk
@@ -740,6 +754,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
         posArrs = ft.getVoxelCentresGrid(img)
         dataGiven: Any = img
         posGiven: Any = None
+        errorGiven: Any = dataError
 
         maskArr = None
         if mask is not None:
@@ -765,6 +780,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
                 errorArr = sitk.GetArrayFromImage(imgError).astype(np.float64)
             elif isinstance(dataError, (int, float, np.integer, np.floating)) and not isinstance(dataError, (bool, np.bool_)):
                 errorArr = np.full(dataArr.shape, float(dataError))
+                errorGiven = float(dataError)
             else:
                 raiseLogged(TypeError(f"The data uncertainties must be a number or a SimpleITK image when the data is a SimpleITK image but an object of type '{type(dataError)}' was given."))
     else:
@@ -784,6 +800,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
                 raiseLogged(ValueError(f"The position array of shape {posArr.shape} cannot be broadcast to the shape of the data {dataArr.shape}. Several position arrays must be given as a tuple."))
         dataGiven = dataArr
         posGiven = posArrs if isinstance(pos, tuple) else posArrs[0]
+        errorGiven = None
 
         maskArr = None
         if mask is not None:
@@ -798,6 +815,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
         errorArr = None
         if dataError is not None:
             errorArr = _getFloatArr(dataError, "data uncertainties (or a single number)")
+            errorGiven = float(errorArr) if errorArr.ndim == 0 else errorArr
             try:
                 errorArr = np.array(np.broadcast_to(errorArr, dataArr.shape))
             except ValueError:
@@ -832,7 +850,7 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
                 _logger.warning(f"{int(errorNotPositive.sum())} data point(s) with zero or negative uncertainty were excluded from the fit.")
             usedArr &= np.isfinite(errorArr) & (errorArr > 0)
 
-    return {"img": img, "dataArr": dataArr, "posArrs": posArrs, "errorArr": errorArr, "usedArr": usedArr, "dataGiven": dataGiven, "posGiven": posGiven}
+    return {"img": img, "dataArr": dataArr, "posArrs": posArrs, "errorArr": errorArr, "usedArr": usedArr, "dataGiven": dataGiven, "posGiven": posGiven, "errorGiven": errorGiven}
 
 
 def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | tuple[ArrayLike, ...] | None = None, params: dict[str, Numeric | fitParam] | None = None,
@@ -901,8 +919,9 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         follow from them directly. (def. False)
     solverOptions : dict, optional
         Additional options given to `scipy.optimize.least_squares`, e.g. {"max_nfev": 1000}
-        to change the maximum number of the model evaluations or {"loss": "soft_l1", "method": "trf"}
-        for a fit less sensitive to outliers. (def. None)
+        to change the maximum number of the solver steps or {"loss": "soft_l1", "method": "trf"}
+        for a fit less sensitive to outliers. The options 'fun', 'x0', 'bounds', 'args' and 'kwargs'
+        cannot be given. See Notes for the options set by the function. (def. None)
     displayInfo : bool, optional
         Displays a summary of the function results. (def. False)
 
@@ -915,19 +934,23 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     ------
     TypeError
         If `func` is not callable or its arguments cannot be recognised (e.g. it takes
-        a variable number of arguments), if `data` is a vector or a label SimpleITK image, or if `data`, `pos`, `params`,
-        `mask`, `dataError` or `solverOptions` are of a wrong type (e.g. not numbers, or an array
-        given with an image or an image given with an array).
+        a variable number of arguments), if `data` is a vector or a label SimpleITK image, if the mask
+        image is not a binary mask, or if `data`, `pos`, `params`, `mask`, `dataError` or `solverOptions`
+        are of a wrong type (e.g. not numbers, or an array given with an image or an image given
+        with an array).
     ValueError
-        If `pos` is missing for an array, is given for an image, or cannot be broadcast to the shape of the data,
-        if the number of the positions and the parameters does not match the arguments of `func`,
-        if a parameter is unknown, has no start value, has the start value outside the limits or
-        has the lower limit not smaller than the upper limit, if no parameter is varied, if `mask`
-        or `dataError` do not match the shape or the frame of reference of `data`, if `dataRange`
-        is not a pair (min, max), if `absoluteError` is True without `dataError`, if an option in
-        `solverOptions` is not recognised, if the number of the used data points is not larger than
-        the number of the varied parameters, or if the model function returns values of a wrong
-        shape or non-finite values for the start values of the parameters.
+        If `data` is empty or is a single number, if `pos` is missing for an array, is given for an image,
+        or cannot be broadcast to the shape of the data, if the number of the positions and the parameters
+        does not match the arguments of `func`, if a parameter is unknown, has no start value, has a start
+        value which is not finite or is outside the limits, or has the lower limit not smaller than the upper
+        limit, if no parameter is varied, if `mask` or `dataError` do not match the shape or the frame
+        of reference of `data`, if `dataRange` is not a pair (min, max), if `absoluteError` is True without
+        `dataError`, if an option in `solverOptions` is not recognised or not allowed (also the method 'lm'
+        for parameters with limits and the option 'jac' equal to 'cs'), if the number of the used data points
+        is not larger than the number of the varied parameters, or if the model function returns values
+        of a wrong shape or non-finite values for the start values of the parameters.
+    Exception
+        Any error raised by the model function for the start values of the parameters.
 
     See Also
     --------
@@ -977,6 +1000,21 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     non-finite values (e.g. outside the domain of a square root or a logarithm) are not accepted
     by the solver, which then tries a smaller step, so the fit goes on.
 
+    **Solver options.** The function sets some options of `scipy.optimize.least_squares` differently
+    from its defaults, unless they are given in `solverOptions`: the parameters are scaled with
+    `x_scale` equal to 'jac', and with the methods 'trf' and 'dogbox' the fit is not ended by the tolerance
+    of the gradient (`gtol` equal to None), because this tolerance is absolute and would stop the fit of
+    data of very small values at the start values. The option `max_nfev` limits the number of the solver
+    steps, and the model function is calculated more often, also for the derivatives. The derivatives
+    are calculated by SciPy, and not by this function, when the option `jac` ('2-point', '3-point' or
+    a function) or the option `diff_step` is given. A function given as `jac` takes an array with the values
+    of the varied parameters, in the order of `varNames` of the result, and must return the derivatives
+    of the residuals over these parameters, as an array of the shape (number of the used data points,
+    number of the varied parameters), where the residuals are the model minus the data for the used
+    data points, divided by `dataError` when it is given. A `loss` other than 'linear' needs the method
+    'trf' or 'dogbox', and the uncertainties of the parameters are then not corrected for the smaller
+    influence of the outliers.
+
     **Memory.** The data, the positions and `dataError` given as arrays are copied, so the result does
     not change when they are changed after the fit. The model function is calculated for the used
     data points only, but the derivatives need an array of the number of the used points times
@@ -986,7 +1024,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     Examples
     --------
     Fit a Gaussian to a profile given as arrays of positions and values, with the centre fixed to zero
-    and with the sigma limited to positive values:
+    and with the sigma limited to positive values.
 
     >>> def gauss(x, amplitude, center, sigma):
     ...     return amplitude * numpy.exp(-(x - center)**2 / (2 * sigma**2))
@@ -1001,7 +1039,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     True
 
     Fit a 2D Gaussian to a 2D SimpleITK image, using only the voxels with the values above half
-    of the maximum. The positions are taken from the image and the fitted model is an image:
+    of the maximum. The positions are taken from the image and the fitted model is an image.
 
     >>> def gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY):
     ...     return amplitude * numpy.exp(-(x - centerX)**2 / (2 * sigmaX**2) - (y - centerY)**2 / (2 * sigmaY**2))
@@ -1014,7 +1052,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     >>> imgUsed = result.usedMask
 
     Fit a plane-like function a + b*x + c*y + d*z to a 3D array, with the positions
-    given by the vectors of the x, y and z coordinates of the array axes:
+    given by the vectors of the x, y and z coordinates of the array axes.
 
     >>> X, Y, Z = numpy.meshgrid(xs, ys, zs, indexing="ij", sparse=True)
     >>> result = fredtools.fit(lambda x, y, z, a, b, c, d: a + b * x + c * y + d * z,
@@ -1031,23 +1069,26 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         raiseLogged(ValueError("The parameter 'absoluteError' can be True only when the uncertainties of the data are given with 'dataError'."))
     dataPrepared = _getData(data, pos, mask, dataRange, dataError)
     img, dataArr, posArrs, errorArr, usedArr = dataPrepared["img"], dataPrepared["dataArr"], dataPrepared["posArrs"], dataPrepared["errorArr"], dataPrepared["usedArr"]
-    dataGiven, posGiven = dataPrepared["dataGiven"], dataPrepared["posGiven"]
+    dataGiven, posGiven, errorGiven = dataPrepared["dataGiven"], dataPrepared["posGiven"], dataPrepared["errorGiven"]
     dataNo = int(usedArr.sum())
 
     # ---------- parameters ----------
-    model.setPosNo(len(posArrs))
+    posReason = f"the data is a {len(posArrs)}D image" if img is not None else f"{len(posArrs)} position array(s) were given"
+    model.setPosNo(len(posArrs), posReason)
     if params is None:
         params = {}
     if not isinstance(params, dict):
         raiseLogged(TypeError(f"The parameter 'params' must be a dictionary of the parameter names and their start values or fitParam objects but an object of type '{type(params)}' was given."))
     paramNamesUnknown = [name for name in params if name not in model.paramNames]
     if paramNamesUnknown:
-        raiseLogged(ValueError(f"The parameter(s) {paramNamesUnknown} are not arguments of the model function. The parameters of the model function are {model.paramNames}."))
+        raiseLogged(ValueError(f"The parameter(s) {paramNamesUnknown} are not parameters of the model function. The first {model.posNo} argument(s) {model.posNames} of the model function "
+                               f"are taken as the positions, because {posReason}, and its parameters are {model.paramNames}."))
     paramDefaults = model.getParamDefaults()
     fitParams: dict[str, fitParam] = {}
     for name in model.paramNames:
         if name not in params and name not in paramDefaults:
-            raiseLogged(ValueError(f"The start value of the parameter '{name}' is missing. Give it in 'params' or as a default value of the argument of the model function."))
+            raiseLogged(ValueError(f"The start value of the parameter '{name}' is missing. Give it in 'params' or as a default value of the argument of the model function. "
+                                   f"The first {model.posNo} argument(s) {model.posNames} of the model function are taken as the positions, because {posReason}, and its parameters are {model.paramNames}."))
         param: Any = params[name] if name in params else paramDefaults[name]
         if not isinstance(param, fitParam):
             if isinstance(param, (bool, np.bool_)) or not isinstance(param, (int, float, np.integer, np.floating)):
@@ -1085,7 +1126,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
             try:
                 modelUsed = model.evalPoints(posUsed, values)
             except Exception as error:
-                raise _ModelEvaluationError(f"The model function raised the error '{type(error).__name__}: {error}' for the parameter values {values}.")
+                raise _modelEvaluationError(f"The model function raised the error '{type(error).__name__}: {error}' for the parameter values {values}.")
         else:
             modelUsed = model.evalPoints(posUsed, values)
         with np.errstate(over="ignore", invalid="ignore"):
@@ -1142,7 +1183,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         message = str(solverResult.message)
         if not np.all(np.isfinite(residual(valuesBest, track=False))):
             valuesBest, success, message = state["bestValues"], False, "The fit ended at parameter values for which the model function returns non-finite values."
-    except _ModelEvaluationError as error:
+    except _modelEvaluationError as error:
         valuesBest = state["bestValues"]
         success = False
         message = str(error)
@@ -1217,7 +1258,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
             for name, stderr in zip([name for name, isAtLimit in zip(varNames, atLimit) if not isAtLimit], stderrVaried):
                 fitParams[name].stderr = float(stderr)
 
-    result = fitResult(func=func, data=dataGiven, pos=posGiven, dataError=dataError, params=fitParams, varNames=varNames, covar=covar, correl=correl,
+    result = fitResult(func=func, data=dataGiven, pos=posGiven, dataError=errorGiven, params=fitParams, varNames=varNames, covar=covar, correl=correl,
                        chiSquare=chiSquare, redChiSquare=redChiSquare, nData=dataNo, nVarys=varNo, nFree=freeNo, nFev=fevNo, success=success, message=message, method=method,
                        model=model, dataArr=dataArr, posArrs=posArrs, usedArr=usedArr, img=img, stepRelative="diff_step" in solverOptions)
 

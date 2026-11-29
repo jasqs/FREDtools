@@ -5,11 +5,13 @@ import SimpleITK as sitk
 import fredtools as ft
 
 
-def gauss1D(x, amplitude, center, sigma):
+def _gauss1D(x, amplitude, center, sigma):
+    """One-dimensional Gaussian without an offset."""
     return amplitude * np.exp(-(x - center)**2 / (2 * sigma**2))
 
 
-def gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation):
+def _gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation):
+    """Two-dimensional rotated Gaussian without an offset (rotation in degrees)."""
     rotationRad = np.deg2rad(rotation)
     u = (x - centerX) * np.cos(rotationRad) + (y - centerY) * np.sin(rotationRad)
     v = (x - centerX) * np.sin(rotationRad) - (y - centerY) * np.cos(rotationRad)
@@ -19,7 +21,7 @@ def gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation):
 def _createSpotImg(noise=0.0, seed=0):
     """Create a 2D image (101x81 voxels of 0.5 mm) of a rotated Gaussian spot with the parameters `spotTrue`, optionally with Gaussian noise."""
     img = ft.createImg([101, 81], spacing=[0.5, 0.5], origin=[-25.0, -20.0], dtype="float64")
-    return ft.createImgFromFunction(img, lambda x, y: gauss2D(x, y, **spotTrue) + (np.random.default_rng(seed).normal(0, noise, x.shape) if noise else 0))
+    return ft.createImgFromFunction(img, lambda x, y: _gauss2D(x, y, **spotTrue) + (np.random.default_rng(seed).normal(0, noise, x.shape) if noise else 0))
 
 
 spotTrue = {"amplitude": 10.0, "centerX": 2.0, "centerY": -3.0, "sigmaX": 3.0, "sigmaY": 5.0, "rotation": 30.0}
@@ -31,7 +33,7 @@ class test_modelGauss1D(unittest.TestCase):
         x = np.linspace(-10, 10, 41)
         self.assertTrue(np.array_equal(ft.modelGauss1D(x, 7, 1.5, 2.5, 0.3), 7 * np.exp(-(x - 1.5)**2 / (2 * 2.5**2)) + 0.3))
         # the offset is zero by default
-        self.assertTrue(np.array_equal(ft.modelGauss1D(x, 7, 1.5, 2.5), gauss1D(x, 7, 1.5, 2.5)))
+        self.assertTrue(np.array_equal(ft.modelGauss1D(x, 7, 1.5, 2.5), _gauss1D(x, 7, 1.5, 2.5)))
         # the maximum at the centre, half of the amplitude at half of the FWHM from the centre
         self.assertEqual(ft.modelGauss1D(1.5, 7, 1.5, 2.5, 0.3), 7.3)
         self.assertAlmostEqual(ft.modelGauss1D(1.5 + 2.5 * np.sqrt(2 * np.log(2)), 7, 1.5, 2.5, 0.3), 3.5 + 0.3, places=12)
@@ -42,7 +44,7 @@ class test_modelGauss1D(unittest.TestCase):
         values = ft.modelGauss1D([0, 1, 2], 7, 1.5, 2.5)
         self.assertEqual((values.shape, values.dtype), ((3,), np.float64))
         self.assertEqual(ft.modelGauss1D(np.zeros((2, 3, 4), dtype=int), 7, 1.5, 2.5).shape, (2, 3, 4))
-        self.assertTrue(np.array_equal(ft.modelGauss1D([0, 1, 2], amplitude=7, center=1.5, sigma=2.5, offset=1), gauss1D(np.arange(3.0), 7, 1.5, 2.5) + 1))
+        self.assertTrue(np.array_equal(ft.modelGauss1D([0, 1, 2], amplitude=7, center=1.5, sigma=2.5, offset=1), _gauss1D(np.arange(3.0), 7, 1.5, 2.5) + 1))
 
     def test_modelGauss1D_fit(self):
         pos = np.linspace(-20, 20, 81)
@@ -66,11 +68,11 @@ class test_modelGauss2D(unittest.TestCase):
         for rotation in [0.0, 30.0, 70.0, 135.0, -20.0]:
             with self.subTest(rotation=rotation):
                 values = ft.modelGauss2D(self.X, self.Y, 10, 2, -3, 3, 5, rotation, 0.4)
-                self.assertTrue(np.array_equal(values, gauss2D(self.X, self.Y, 10, 2, -3, 3, 5, rotation) + 0.4))
+                self.assertTrue(np.array_equal(values, _gauss2D(self.X, self.Y, 10, 2, -3, 3, 5, rotation) + 0.4))
                 # the same formula as the model of the spot image fit
                 self.assertTrue(np.array_equal(values, ft.ImgAnalyse.spotAnalyse._single2DGaussModel(self.X, self.Y, 10, 2, -3, 3, 5, rotation) + 0.4))
         # the rotation and the offset are zero by default
-        self.assertTrue(np.array_equal(ft.modelGauss2D(self.X, self.Y, 10, 2, -3, 3, 5), gauss2D(self.X, self.Y, 10, 2, -3, 3, 5, 0)))
+        self.assertTrue(np.array_equal(ft.modelGauss2D(self.X, self.Y, 10, 2, -3, 3, 5), _gauss2D(self.X, self.Y, 10, 2, -3, 3, 5, 0)))
         self.assertEqual(ft.modelGauss2D(2, -3, 10, 2, -3, 3, 5, 30, 0.4), 10.4)
 
     def test_modelGauss2D_axes(self):
@@ -233,7 +235,7 @@ class test_guessGauss1D(unittest.TestCase):
         self._assertRecovered(result, self.valuesTrue)
         self.assertEqual(result.varNames, ("amplitude", "center", "sigma"))
         # the same as the fit of a Gaussian without the offset
-        resultExpected = ft.fit(gauss1D, self.vec, self.pos, params={name: params[name] for name in ["amplitude", "center", "sigma"]})
+        resultExpected = ft.fit(_gauss1D, self.vec, self.pos, params={name: params[name] for name in ["amplitude", "center", "sigma"]})
         for name in ["amplitude", "center", "sigma"]:
             self.assertAlmostEqual(result.bestValues[name] / resultExpected.bestValues[name], 1, places=9)
             self.assertAlmostEqual(result.params[name].stderr / resultExpected.params[name].stderr, 1, places=7)
@@ -302,12 +304,14 @@ class test_guessGauss1D(unittest.TestCase):
         np.testing.assert_allclose(list(result.bestValues.values()), [7.0, 1.5, 1.2, 0.0], rtol=1E-5, atol=1E-6)
 
     def test_guessGauss1D_invalid(self):
+        with self.assertRaises(TypeError):
+            ft.guessGauss1D(self.vec)  # type: ignore  # the positions are a required argument
         with self.assertRaises(ValueError):
-            ft.guessGauss1D(self.vec)  # no positions
+            ft.guessGauss1D(self.vec, None)  # type: ignore  # no positions
         with self.assertRaises(ValueError):
             ft.guessGauss1D(self.vec, (self.pos, self.pos))  # two position arrays
         with self.assertRaises(ValueError):
-            ft.guessGauss1D(_createSpotImg())  # an image has at least two positions
+            ft.guessGauss1D(_createSpotImg(), None)  # type: ignore  # an image has at least two positions
         with self.assertRaises(ValueError):
             ft.guessGauss1D(self.vec[:2], self.pos[:2])  # too few points
         with self.assertRaises(ValueError):
@@ -318,10 +322,14 @@ class test_guessGauss1D(unittest.TestCase):
             ft.guessGauss1D(self.vec, self.pos, offset=100)  # no peak above the offset
         with self.assertRaises(ValueError):
             ft.guessGauss1D(self.vec, self.pos[:-1])  # wrong shape
-        for offset in ["0", True, [0], np.nan, np.inf]:
+        for offset in ["0", True, [0]]:
             with self.subTest(offset=offset):
                 with self.assertRaises(TypeError):
                     ft.guessGauss1D(self.vec, self.pos, offset=offset)  # type: ignore
+        for offset in [np.nan, np.inf, -np.inf]:
+            with self.subTest(offset=offset):
+                with self.assertRaises(ValueError):
+                    ft.guessGauss1D(self.vec, self.pos, offset=offset)
         with self.assertRaises(TypeError):
             ft.guessGauss1D("data", self.pos)  # type: ignore
 
@@ -331,7 +339,7 @@ class test_fitModels_logging(unittest.TestCase):
     def test_invalid_logged(self):
         """The errors are logged as coming from the function in which they are detected (or which uses a private function detecting them), with the logger of its module."""
         pos = np.linspace(-20, 20, 81)
-        vec = gauss1D(pos, 7.0, 1.5, 2.5)
+        vec = _gauss1D(pos, 7.0, 1.5, 2.5)
         cases = {"modelPolynomial": lambda: ft.modelPolynomial(-1),
                  "guessGauss1D": lambda: ft.guessGauss1D(np.full(81, 2.0), pos),  # raised in a private function of the module
                  "guessGauss1D (data)": lambda: ft.guessGauss1D("data", pos),  # raised in a private function of the fit module
@@ -475,7 +483,7 @@ class test_guessGauss2D(unittest.TestCase):
         self._assertSpotRecovered(result, self.valuesTrue)
         self.assertEqual(result.nVarys, 6)
         # the same as the fit of a Gaussian without the offset
-        resultExpected = ft.fit(gauss2D, self.imgSpot, params={name: param for name, param in params.items() if name != "offset"})
+        resultExpected = ft.fit(_gauss2D, self.imgSpot, params={name: param for name, param in params.items() if name != "offset"})
         for name in resultExpected.varNames:
             self.assertAlmostEqual(result.bestValues[name] / resultExpected.bestValues[name], 1, places=9, msg=name)
             self.assertAlmostEqual(result.params[name].stderr / resultExpected.params[name].stderr, 1, places=7, msg=name)
@@ -527,6 +535,8 @@ class test_guessGauss2D(unittest.TestCase):
             ft.guessGauss2D(self.imgSpot, offset=100)  # no peak above the offset
         with self.assertRaises(TypeError):
             ft.guessGauss2D(self.imgSpot, offset="0")  # type: ignore
+        with self.assertRaises(ValueError):
+            ft.guessGauss2D(self.imgSpot, offset=np.nan)
         with self.assertRaises(TypeError):
             ft.guessGauss2D(self.imgSpot, mask=arr > 5)  # an array mask for an image
         with self.assertRaises(TypeError):
@@ -606,3 +616,7 @@ class test_guessPolynomial(unittest.TestCase):
             ft.guessPolynomial(self.vec, self.pos[:-1], 2)  # wrong shape
         with self.assertRaises(TypeError):
             ft.guessPolynomial("data", self.pos, 2)  # type: ignore
+
+
+if __name__ == '__main__':
+    unittest.main()

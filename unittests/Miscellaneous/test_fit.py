@@ -12,22 +12,26 @@ except ImportError:
     lmfit = None
 
 
-def gauss1D(x, amplitude, center, sigma):
+def _gauss1D(x, amplitude, center, sigma):
+    """One-dimensional Gaussian without an offset."""
     return amplitude * np.exp(-(x - center)**2 / (2 * sigma**2))
 
 
-def gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation):
+def _gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation):
+    """Two-dimensional rotated Gaussian without an offset (rotation in degrees)."""
     rotationRad = np.deg2rad(rotation)
     u = (x - centerX) * np.cos(rotationRad) + (y - centerY) * np.sin(rotationRad)
     v = (x - centerX) * np.sin(rotationRad) - (y - centerY) * np.cos(rotationRad)
     return amplitude * np.exp(-u**2 / (2 * sigmaX**2) - v**2 / (2 * sigmaY**2))
 
 
-def gauss3D(x, y, z, amplitude, centerX, centerY, centerZ, sigmaX, sigmaY, sigmaZ):
+def _gauss3D(x, y, z, amplitude, centerX, centerY, centerZ, sigmaX, sigmaY, sigmaZ):
+    """Three-dimensional Gaussian with the axes along the X, Y and Z directions."""
     return amplitude * np.exp(-(x - centerX)**2 / (2 * sigmaX**2) - (y - centerY)**2 / (2 * sigmaY**2) - (z - centerZ)**2 / (2 * sigmaZ**2))
 
 
-def line(x, a, b):
+def _line(x, a, b):
+    """Straight line with the slope a and the intercept b."""
     return a * x + b
 
 
@@ -36,7 +40,7 @@ def _createSpotImg(noise=0.0, seed=0, origin=(-25.0, -20.0), direction=None, dty
     img = ft.createImg([101, 81], spacing=[0.5, 0.5], origin=list(origin), dtype="float64")
     if direction is not None:
         img.SetDirection(direction)
-    imgSpot = ft.createImgFromFunction(img, lambda x, y: gauss2D(x, y, **spotTrue) + (np.random.default_rng(seed).normal(0, noise, x.shape) if noise else 0))
+    imgSpot = ft.createImgFromFunction(img, lambda x, y: _gauss2D(x, y, **spotTrue) + (np.random.default_rng(seed).normal(0, noise, x.shape) if noise else 0))
     return sitk.Cast(imgSpot, ft._helper.getSITKPixelID(dtype))
 
 
@@ -63,7 +67,7 @@ class test_fitParam(unittest.TestCase):
 
     def test_fitParam_repr_fitted(self):
         pos = np.linspace(-20, 20, 81)
-        result = ft.fit(line, 2 * pos + 1, pos, params={"a": 1, "b": ft.fitParam(0, vary=False)})
+        result = ft.fit(_line, 2 * pos + 1, pos, params={"a": 1, "b": ft.fitParam(0, vary=False)})
         self.assertIn("stderr=", repr(result.params["a"]))
         self.assertIn("initValue=1.0", repr(result.params["a"]))
         self.assertIn("vary=False", repr(result.params["b"]))
@@ -101,7 +105,7 @@ class test_fit_linear(unittest.TestCase):
         self.assertAlmostEqual(result.redChiSquare / redChiSquare, 1, places=7)
 
     def test_fit_line(self):
-        result = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0})
+        result = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0})
         design = np.stack([self.pos, np.ones(self.pos.size)], axis=1)
         self._assertFitEqual(result, self._linearLeastSquares(design, self.vec), ["a", "b"])
         self.assertEqual(result.method, "lm")
@@ -114,16 +118,16 @@ class test_fit_linear(unittest.TestCase):
         for errorName, error in {"scalar": 0.3, "array": self.error}.items():
             for absoluteError in [False, True]:
                 with self.subTest(dataError=errorName, absoluteError=absoluteError):
-                    result = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=error, absoluteError=absoluteError)
+                    result = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=error, absoluteError=absoluteError)
                     errorArr = np.broadcast_to(error, self.pos.shape)
                     self._assertFitEqual(result, self._linearLeastSquares(design, self.vec, errorArr, absoluteError), ["a", "b"])
 
     def test_fit_line_dataError_scale(self):
         """The overall scale of the data uncertainties changes the uncertainties of the parameters only with absoluteError=True."""
-        resultRelative = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=self.error)
-        resultRelativeScaled = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=10 * self.error)
-        resultAbsolute = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=self.error, absoluteError=True)
-        resultAbsoluteScaled = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=10 * self.error, absoluteError=True)
+        resultRelative = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=self.error)
+        resultRelativeScaled = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=10 * self.error)
+        resultAbsolute = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=self.error, absoluteError=True)
+        resultAbsoluteScaled = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=10 * self.error, absoluteError=True)
         for name in ["a", "b"]:
             self.assertAlmostEqual(resultRelativeScaled.params[name].stderr / resultRelative.params[name].stderr, 1, places=6)
             self.assertAlmostEqual(resultAbsoluteScaled.params[name].stderr / resultAbsolute.params[name].stderr, 10, places=5)
@@ -132,7 +136,7 @@ class test_fit_linear(unittest.TestCase):
 
     def test_fit_line_limits(self):
         # limits which are not reached give the same result with the 'trf' method
-        result = ft.fit(line, self.vec, self.pos, params={"a": ft.fitParam(1, min=0, max=10), "b": ft.fitParam(0, min=-10)})
+        result = ft.fit(_line, self.vec, self.pos, params={"a": ft.fitParam(1, min=0, max=10), "b": ft.fitParam(0, min=-10)})
         design = np.stack([self.pos, np.ones(self.pos.size)], axis=1)
         self._assertFitEqual(result, self._linearLeastSquares(design, self.vec), ["a", "b"])
         self.assertEqual(result.method, "trf")
@@ -176,18 +180,18 @@ class test_fit_curveFit(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 161)
-        self.vec = gauss1D(self.pos, 10, 1.5, 3) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 10, 1.5, 3) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
 
     def test_fit_curveFit_unbounded(self):
-        result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 8, "center": 0.5, "sigma": 2})
-        values, covar = curve_fit(gauss1D, self.pos, self.vec, p0=[8, 0.5, 2])
+        result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 8, "center": 0.5, "sigma": 2})
+        values, covar = curve_fit(_gauss1D, self.pos, self.vec, p0=[8, 0.5, 2])
         self.assertEqual(result.method, "lm")
         np.testing.assert_allclose(list(result.bestValues.values()), values, rtol=1E-6)
         np.testing.assert_allclose(result.covar, covar, rtol=1E-4, atol=1E-9)
 
     def test_fit_curveFit_bounded(self):
-        result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(8, min=0), "center": 0.5, "sigma": ft.fitParam(2, min=1E-6, max=100)})
-        values, covar = curve_fit(gauss1D, self.pos, self.vec, p0=[8, 0.5, 2], bounds=([0, -np.inf, 1E-6], [np.inf, np.inf, 100]))
+        result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(8, min=0), "center": 0.5, "sigma": ft.fitParam(2, min=1E-6, max=100)})
+        values, covar = curve_fit(_gauss1D, self.pos, self.vec, p0=[8, 0.5, 2], bounds=([0, -np.inf, 1E-6], [np.inf, np.inf, 100]))
         self.assertEqual(result.method, "trf")
         np.testing.assert_allclose(list(result.bestValues.values()), values, rtol=1E-6)
         np.testing.assert_allclose(result.covar, covar, rtol=1E-4, atol=1E-9)
@@ -196,8 +200,8 @@ class test_fit_curveFit(unittest.TestCase):
         error = np.random.default_rng(5).uniform(0.05, 0.2, self.pos.size)
         for absoluteError in [False, True]:
             with self.subTest(absoluteError=absoluteError):
-                result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 8, "center": 0.5, "sigma": 2}, dataError=error, absoluteError=absoluteError)
-                values, covar = curve_fit(gauss1D, self.pos, self.vec, p0=[8, 0.5, 2], sigma=error, absolute_sigma=absoluteError)
+                result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 8, "center": 0.5, "sigma": 2}, dataError=error, absoluteError=absoluteError)
+                values, covar = curve_fit(_gauss1D, self.pos, self.vec, p0=[8, 0.5, 2], sigma=error, absolute_sigma=absoluteError)
                 np.testing.assert_allclose(list(result.bestValues.values()), values, rtol=1E-6)
                 np.testing.assert_allclose(result.covar, covar, rtol=1E-4, atol=1E-9)
 
@@ -205,10 +209,10 @@ class test_fit_curveFit(unittest.TestCase):
         # rotated 2D Gaussian with limits, fitted to the voxels above a cut
         imgSpot = _createSpotImg(noise=0.2)
         params = {name: ft.fitParam(value, min=0 if name == "amplitude" else (1E-6 if "sigma" in name else -np.inf)) for name, value in spotStart.items()}
-        result = ft.fit(gauss2D, imgSpot, params=params, dataRange=(5, None))
+        result = ft.fit(_gauss2D, imgSpot, params=params, dataRange=(5, None))
         arr = sitk.GetArrayFromImage(imgSpot)
         X, Y = ft.getVoxelCentresGrid(imgSpot)
-        values, covar = curve_fit(lambda pos, *values: gauss2D(pos[0], pos[1], *values), (X[arr >= 5], Y[arr >= 5]), arr[arr >= 5], p0=list(spotStart.values()),
+        values, covar = curve_fit(lambda pos, *values: _gauss2D(pos[0], pos[1], *values), (X[arr >= 5], Y[arr >= 5]), arr[arr >= 5], p0=list(spotStart.values()),
                                   bounds=([0, -np.inf, -np.inf, 1E-6, 1E-6, -np.inf], np.inf))
         np.testing.assert_allclose(list(result.bestValues.values()), values, rtol=1E-6)
         np.testing.assert_allclose(result.covar, covar, rtol=1E-4, atol=1E-9)
@@ -230,9 +234,9 @@ class test_fit_recovery(unittest.TestCase):
         valuesTrue = {"amplitude": 7.0, "center": 1.5, "sigma": 2.5}
         for seed in range(5):
             with self.subTest(seed=seed):
-                vec = gauss1D(pos, **valuesTrue) + np.random.default_rng(seed).normal(0, 0.1, pos.size)
-                self._assertRecovered(ft.fit(gauss1D, vec, pos, params={"amplitude": 5, "center": 0, "sigma": 4}), valuesTrue)
-                self._assertRecovered(ft.fit(gauss1D, list(vec), list(pos), params={"amplitude": 5, "center": 0, "sigma": 4}), valuesTrue)
+                vec = _gauss1D(pos, **valuesTrue) + np.random.default_rng(seed).normal(0, 0.1, pos.size)
+                self._assertRecovered(ft.fit(_gauss1D, vec, pos, params={"amplitude": 5, "center": 0, "sigma": 4}), valuesTrue)
+                self._assertRecovered(ft.fit(_gauss1D, list(vec), list(pos), params={"amplitude": 5, "center": 0, "sigma": 4}), valuesTrue)
 
     def test_fit_gauss2D_array(self):
         xs, ys = np.linspace(-25, 25, 101), np.linspace(-20, 20, 81)
@@ -240,8 +244,8 @@ class test_fit_recovery(unittest.TestCase):
         for rotation in [0.0, 30.0, 70.0, 135.0]:
             with self.subTest(rotation=rotation):
                 valuesTrue = {**spotTrue, "rotation": rotation}
-                arr = gauss2D(X, Y, **valuesTrue) + np.random.default_rng(0).normal(0, 0.2, X.shape)
-                result = ft.fit(gauss2D, arr, (X, Y), params={**spotStart, "rotation": rotation - 10})
+                arr = _gauss2D(X, Y, **valuesTrue) + np.random.default_rng(0).normal(0, 0.2, X.shape)
+                result = ft.fit(_gauss2D, arr, (X, Y), params={**spotStart, "rotation": rotation - 10})
                 self._assertRecovered(result, valuesTrue)
                 self.assertEqual(result.bestFit.shape, arr.shape)
 
@@ -254,7 +258,7 @@ class test_fit_recovery(unittest.TestCase):
                 # the spot is defined in the physical coordinates, so the same parameters are expected for any direction of the image
                 imgSpot = _createSpotImg(noise=0.2, origin=origin, direction=direction)
                 self.assertGreater(ft.getStatistics(imgSpot).GetMaximum(), 9)
-                result = ft.fit(gauss2D, imgSpot, params=spotStart)
+                result = ft.fit(_gauss2D, imgSpot, params=spotStart)
                 self._assertRecovered(result, spotTrue)
                 self.assertTrue(ft.compareImgFoR(result.bestFit, imgSpot))
 
@@ -262,8 +266,8 @@ class test_fit_recovery(unittest.TestCase):
         xs, ys, zs = np.linspace(-10, 10, 21), np.linspace(-8, 8, 17), np.linspace(-12, 12, 25)
         X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij", sparse=True)
         valuesTrue = {"amplitude": 5.0, "centerX": 1.0, "centerY": -0.5, "centerZ": 2.0, "sigmaX": 3.0, "sigmaY": 2.0, "sigmaZ": 4.0}
-        arr = gauss3D(X, Y, Z, **valuesTrue) + np.random.default_rng(0).normal(0, 0.1, (21, 17, 25))
-        result = ft.fit(gauss3D, arr, (X, Y, Z), params={"amplitude": 4, "centerX": 0, "centerY": 0, "centerZ": 0, "sigmaX": 2, "sigmaY": 3, "sigmaZ": 3})
+        arr = _gauss3D(X, Y, Z, **valuesTrue) + np.random.default_rng(0).normal(0, 0.1, (21, 17, 25))
+        result = ft.fit(_gauss3D, arr, (X, Y, Z), params={"amplitude": 4, "centerX": 0, "centerY": 0, "centerZ": 0, "sigmaX": 2, "sigmaY": 3, "sigmaZ": 3})
         self._assertRecovered(result, valuesTrue)
         self.assertEqual(result.bestFit.shape, (21, 17, 25))
 
@@ -275,16 +279,16 @@ class test_fit_recovery(unittest.TestCase):
             with self.subTest(direction=directionName):
                 if direction is not None:
                     img.SetDirection(direction)
-                imgSpot = ft.createImgFromFunction(img, lambda x, y, z: gauss3D(x, y, z, **valuesTrue) + np.random.default_rng(0).normal(0, 0.1, x.shape))
-                result = ft.fit(gauss3D, imgSpot, params={"amplitude": 4, "centerX": 0, "centerY": 0, "centerZ": 0, "sigmaX": 2, "sigmaY": 3, "sigmaZ": 3})
+                imgSpot = ft.createImgFromFunction(img, lambda x, y, z: _gauss3D(x, y, z, **valuesTrue) + np.random.default_rng(0).normal(0, 0.1, x.shape))
+                result = ft.fit(_gauss3D, imgSpot, params={"amplitude": 4, "centerX": 0, "centerY": 0, "centerZ": 0, "sigmaX": 2, "sigmaY": 3, "sigmaZ": 3})
                 self._assertRecovered(result, valuesTrue)
                 self.assertTrue(ft.compareImgFoR(result.bestFit, imgSpot))
 
     def test_fit_slice_image(self):
         """A 3D image describing a slice is fitted with a model of three positions (always the dimension of the image)."""
         img = ft.createImg([101, 81, 1], spacing=[0.5, 0.5, 2.0], origin=[-25.0, -20.0, 7.0], dtype="float64")
-        imgSpot = ft.createImgFromFunction(img, lambda x, y, z: gauss2D(x, y, **spotTrue) + 0 * z + np.random.default_rng(0).normal(0, 0.2, x.shape))
-        result = ft.fit(lambda x, y, z, amplitude, centerX, centerY, sigmaX, sigmaY, rotation: gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation), imgSpot, params=spotStart)
+        imgSpot = ft.createImgFromFunction(img, lambda x, y, z: _gauss2D(x, y, **spotTrue) + 0 * z + np.random.default_rng(0).normal(0, 0.2, x.shape))
+        result = ft.fit(lambda x, y, z, amplitude, centerX, centerY, sigmaX, sigmaY, rotation: _gauss2D(x, y, amplitude, centerX, centerY, sigmaX, sigmaY, rotation), imgSpot, params=spotStart)
         self._assertRecovered(result, spotTrue)
         self.assertEqual(result.bestFit.GetSize(), (101, 81, 1))
         # a model of two positions cannot be fitted to a 3D image
@@ -294,7 +298,7 @@ class test_fit_recovery(unittest.TestCase):
     def test_fit_uncertainties_statistical(self):
         """The spread of the fitted values over many noise realisations agrees with the reported uncertainties."""
         pos = np.linspace(-20, 20, 81)
-        results = [ft.fit(gauss1D, gauss1D(pos, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, pos.size), pos, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(200)]
+        results = [ft.fit(_gauss1D, _gauss1D(pos, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, pos.size), pos, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(200)]
         for name in ["amplitude", "center", "sigma"]:
             spread = np.std([result.bestValues[name] for result in results], ddof=1)
             stderrMean = np.mean([result.params[name].stderr for result in results])
@@ -308,7 +312,7 @@ class test_fit_exclusions(unittest.TestCase):
         self.arrSpot = sitk.GetArrayFromImage(self.imgSpot)
         self.X, self.Y = ft.getVoxelCentresGrid(self.imgSpot)
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
         self.paramsGauss1D = {"amplitude": 5, "center": 0, "sigma": 4}
 
     def _assertResultsEqual(self, result, resultExpected, rtol=1E-9):
@@ -321,12 +325,12 @@ class test_fit_exclusions(unittest.TestCase):
     def test_fit_image_above_cut(self):
         """The case for which the function was written: a spot image fitted only for the voxels above a cut."""
         used = self.arrSpot >= 5
-        result = ft.fit(gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None))
+        result = ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None))
         # only the used voxels are counted and the result is the same as for the fit of the extracted voxels
         self.assertEqual(result.nData, int(used.sum()))
         self.assertEqual(result.nFree, int(used.sum()) - 6)
         self.assertLess(result.nData, self.arrSpot.size / 10)
-        self._assertResultsEqual(result, ft.fit(gauss2D, self.arrSpot[used], (self.X[used], self.Y[used]), params=spotStart))
+        self._assertResultsEqual(result, ft.fit(_gauss2D, self.arrSpot[used], (self.X[used], self.Y[used]), params=spotStart))
         # the true parameters are recovered (a fit of the image with the other voxels set to zero would give a sigma smaller by about 30%)
         for name, valueTrue in spotTrue.items():
             self.assertLess(abs(result.bestValues[name] - valueTrue), 5 * result.params[name].stderr, msg=name)
@@ -334,7 +338,7 @@ class test_fit_exclusions(unittest.TestCase):
         self.assertIsInstance(result.bestFit, sitk.Image)
         self.assertTrue(ft.compareImgFoR(result.bestFit, self.imgSpot))
         self.assertEqual(result.bestFit.GetPixelIDTypeAsString(), "64-bit float")
-        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.bestFit), gauss2D(self.X, self.Y, **result.bestValues)))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.bestFit), _gauss2D(self.X, self.Y, **result.bestValues)))
         # the mask of the used voxels
         self.assertTrue(ft._imgTypeChecker.isSITK_maskBinary(result.usedMask))
         self.assertTrue(ft.compareImgFoR(result.usedMask, self.imgSpot))
@@ -342,15 +346,15 @@ class test_fit_exclusions(unittest.TestCase):
 
     def test_fit_mask_image(self):
         imgMask = sitk.BinaryThreshold(self.imgSpot, 5, 1E9)
-        result = ft.fit(gauss2D, self.imgSpot, params=spotStart, mask=imgMask)
-        self._assertResultsEqual(result, ft.fit(gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None)))
+        result = ft.fit(_gauss2D, self.imgSpot, params=spotStart, mask=imgMask)
+        self._assertResultsEqual(result, ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None)))
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.usedMask), sitk.GetArrayFromImage(imgMask)))
 
     def test_fit_mask_array(self):
         for maskName, mask in {"bool": self.arrSpot >= 5, "integer": (self.arrSpot >= 5).astype(int), "list": (self.arrSpot >= 5).tolist()}.items():
             with self.subTest(mask=maskName):
-                result = ft.fit(gauss2D, self.arrSpot, (self.X, self.Y), params=spotStart, mask=mask)
-                self._assertResultsEqual(result, ft.fit(gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None)))
+                result = ft.fit(_gauss2D, self.arrSpot, (self.X, self.Y), params=spotStart, mask=mask)
+                self._assertResultsEqual(result, ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None)))
                 self.assertEqual(result.usedMask.dtype, bool)
                 self.assertTrue(np.array_equal(result.usedMask, self.arrSpot >= 5))
                 self.assertEqual(result.bestFit.shape, self.arrSpot.shape)
@@ -360,13 +364,13 @@ class test_fit_exclusions(unittest.TestCase):
                   "list": ([1, 6], (self.vec >= 1) & (self.vec <= 6))}
         for rangeName, (dataRange, used) in ranges.items():
             with self.subTest(dataRange=rangeName):
-                result = ft.fit(gauss1D, self.vec, self.pos, params=self.paramsGauss1D, dataRange=dataRange)
+                result = ft.fit(_gauss1D, self.vec, self.pos, params=self.paramsGauss1D, dataRange=dataRange)
                 self.assertTrue(np.array_equal(result.usedMask, used))
-                self._assertResultsEqual(result, ft.fit(gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D))
+                self._assertResultsEqual(result, ft.fit(_gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D))
 
     def test_fit_dataRange_inclusive(self):
         vec = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
-        result = ft.fit(line, vec, np.arange(6.0), params={"a": 1, "b": 0}, dataRange=(1, 4))
+        result = ft.fit(_line, vec, np.arange(6.0), params={"a": 1, "b": 0}, dataRange=(1, 4))
         self.assertTrue(np.array_equal(result.usedMask, [False, True, True, True, True, False]))
 
     def test_fit_nonfinite_data(self):
@@ -375,10 +379,10 @@ class test_fit_exclusions(unittest.TestCase):
         vec[10] = np.inf
         vec[11] = -np.inf
         used = np.isfinite(vec)
-        result = ft.fit(gauss1D, vec, self.pos, params=self.paramsGauss1D)
+        result = ft.fit(_gauss1D, vec, self.pos, params=self.paramsGauss1D)
         self.assertEqual(result.nData, self.vec.size - 5)
         self.assertTrue(np.array_equal(result.usedMask, used))
-        self._assertResultsEqual(result, ft.fit(gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D))
+        self._assertResultsEqual(result, ft.fit(_gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D))
         # the model is calculated for all the points and the residual is non-finite where the data is non-finite
         self.assertTrue(np.all(np.isfinite(result.bestFit)))
         self.assertTrue(np.array_equal(np.isfinite(result.residual), used))
@@ -388,8 +392,8 @@ class test_fit_exclusions(unittest.TestCase):
         arr[arr < 5] = np.nan
         imgSpotNaN = sitk.GetImageFromArray(arr)
         imgSpotNaN.CopyInformation(self.imgSpot)
-        result = ft.fit(gauss2D, imgSpotNaN, params=spotStart)
-        self._assertResultsEqual(result, ft.fit(gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None)))
+        result = ft.fit(_gauss2D, imgSpotNaN, params=spotStart)
+        self._assertResultsEqual(result, ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None)))
         self.assertTrue(np.all(np.isfinite(sitk.GetArrayFromImage(result.bestFit))))
 
     def test_fit_dataError_excluded(self):
@@ -397,22 +401,22 @@ class test_fit_exclusions(unittest.TestCase):
         error[[5, 6]] = np.nan
         error[20] = np.inf
         used = np.isfinite(error)
-        result = ft.fit(gauss1D, self.vec, self.pos, params=self.paramsGauss1D, dataError=error, absoluteError=True)
+        result = ft.fit(_gauss1D, self.vec, self.pos, params=self.paramsGauss1D, dataError=error, absoluteError=True)
         self.assertTrue(np.array_equal(result.usedMask, used))
-        self._assertResultsEqual(result, ft.fit(gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D, dataError=0.1, absoluteError=True))
+        self._assertResultsEqual(result, ft.fit(_gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D, dataError=0.1, absoluteError=True))
         # points with zero or negative uncertainty are excluded with a warning
         error[[30, 31]] = [0, -0.1]
         used[[30, 31]] = False
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING") as logs:
-            result = ft.fit(gauss1D, self.vec, self.pos, params=self.paramsGauss1D, dataError=error, absoluteError=True)
+            result = ft.fit(_gauss1D, self.vec, self.pos, params=self.paramsGauss1D, dataError=error, absoluteError=True)
         self.assertIn("2 data point(s)", logs.output[0])
         self.assertTrue(np.array_equal(result.usedMask, used))
-        self._assertResultsEqual(result, ft.fit(gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D, dataError=0.1, absoluteError=True))
+        self._assertResultsEqual(result, ft.fit(_gauss1D, self.vec[used], self.pos[used], params=self.paramsGauss1D, dataError=0.1, absoluteError=True))
 
     def test_fit_dataError_image(self):
         imgError = sitk.Cast(self.imgSpot, sitk.sitkFloat32) * 0 + 0.2
-        result = ft.fit(gauss2D, self.imgSpot, params=spotStart, dataError=imgError, absoluteError=True)
-        resultExpected = ft.fit(gauss2D, self.imgSpot, params=spotStart, dataError=0.2, absoluteError=True)
+        result = ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=imgError, absoluteError=True)
+        resultExpected = ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=0.2, absoluteError=True)
         np.testing.assert_allclose(list(result.bestValues.values()), list(resultExpected.bestValues.values()), rtol=1E-6)
         np.testing.assert_allclose([param.stderr for param in result.params.values()], [param.stderr for param in resultExpected.params.values()], rtol=1E-6)
         # with the true uncertainties of the data the reduced chi-square is about one
@@ -425,28 +429,28 @@ class test_fit_exclusions(unittest.TestCase):
         error = np.full(vec.size, 0.1)
         error[45] = np.nan
         used = np.isfinite(vec) & mask & (vec >= 0.5) & (vec <= 6.5) & np.isfinite(error)
-        result = ft.fit(gauss1D, vec, self.pos, params=self.paramsGauss1D, mask=mask, dataRange=(0.5, 6.5), dataError=error)
+        result = ft.fit(_gauss1D, vec, self.pos, params=self.paramsGauss1D, mask=mask, dataRange=(0.5, 6.5), dataError=error)
         self.assertTrue(0 < used.sum() < vec.size - 10)
         self.assertTrue(np.array_equal(result.usedMask, used))
-        self._assertResultsEqual(result, ft.fit(gauss1D, vec[used], self.pos[used], params=self.paramsGauss1D, dataError=0.1))
+        self._assertResultsEqual(result, ft.fit(_gauss1D, vec[used], self.pos[used], params=self.paramsGauss1D, dataError=0.1))
 
 
 class test_fit_params(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
 
     def test_fit_params_forms(self):
         # the start values as numbers of different types and as fitParam objects give the same result
-        resultExpected = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5.0, "center": 0.0, "sigma": 4.0})
+        resultExpected = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5.0, "center": 0.0, "sigma": 4.0})
         paramsForms = {"int": {"amplitude": 5, "center": 0, "sigma": 4},
                        "numpy": {"amplitude": np.float32(5), "center": np.int64(0), "sigma": np.float64(4)},
                        "fitParam": {"amplitude": ft.fitParam(5), "center": ft.fitParam(0), "sigma": ft.fitParam(4)},
                        "mixed order": {"sigma": 4, "amplitude": ft.fitParam(5), "center": 0}}
         for paramsName, params in paramsForms.items():
             with self.subTest(params=paramsName):
-                result = ft.fit(gauss1D, self.vec, self.pos, params=params)
+                result = ft.fit(_gauss1D, self.vec, self.pos, params=params)
                 self.assertEqual(result.bestValues, resultExpected.bestValues)
                 # the parameters are in the order of the arguments of the model function
                 self.assertEqual(list(result.params), ["amplitude", "center", "sigma"])
@@ -454,8 +458,8 @@ class test_fit_params(unittest.TestCase):
                 self.assertEqual(result.initValues, {"amplitude": 5.0, "center": 0.0, "sigma": 4.0})
 
     def test_fit_params_fixed(self):
-        vecCentred = gauss1D(self.pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
-        result = ft.fit(gauss1D, vecCentred, self.pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4})
+        vecCentred = _gauss1D(self.pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        result = ft.fit(_gauss1D, vecCentred, self.pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4})
         self.assertEqual(result.varNames, ("amplitude", "sigma"))
         self.assertEqual((result.nVarys, result.nFree), (2, self.pos.size - 2))
         self.assertEqual(result.bestValues["center"], 0)
@@ -463,15 +467,15 @@ class test_fit_params(unittest.TestCase):
         self.assertFalse(result.params["center"].vary)
         self.assertEqual(result.covar.shape, (2, 2))
         # the same as a fit of a model without this parameter
-        resultExpected = ft.fit(lambda x, amplitude, sigma: gauss1D(x, amplitude, 0, sigma), vecCentred, self.pos, params={"amplitude": 5, "sigma": 4})
+        resultExpected = ft.fit(lambda x, amplitude, sigma: _gauss1D(x, amplitude, 0, sigma), vecCentred, self.pos, params={"amplitude": 5, "sigma": 4})
         np.testing.assert_allclose([result.bestValues["amplitude"], result.bestValues["sigma"]], list(resultExpected.bestValues.values()), rtol=1E-12)
         np.testing.assert_allclose(result.covar, resultExpected.covar, rtol=1E-9)
 
     def test_fit_params_signature_defaults(self):
         def gaussDefaults(x, amplitude=5, center=0, sigma=4):
-            return gauss1D(x, amplitude, center, sigma)
+            return _gauss1D(x, amplitude, center, sigma)
 
-        resultExpected = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
+        resultExpected = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
         self.assertEqual(ft.fit(gaussDefaults, self.vec, self.pos).bestValues, resultExpected.bestValues)
         self.assertEqual(ft.fit(gaussDefaults, self.vec, self.pos, params={"sigma": 4}).bestValues, resultExpected.bestValues)
         # the parameters given in params take precedence over the defaults
@@ -481,26 +485,26 @@ class test_fit_params(unittest.TestCase):
 
     def test_fit_params_keyword_only(self):
         def gaussKeyword(x, amplitude, *, center, sigma):
-            return gauss1D(x, amplitude, center, sigma)
+            return _gauss1D(x, amplitude, center, sigma)
 
         result = ft.fit(gaussKeyword, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
-        self.assertEqual(result.bestValues, ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}).bestValues)
+        self.assertEqual(result.bestValues, ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}).bestValues)
 
     def test_fit_params_not_modified(self):
         params = {"amplitude": 5, "center": ft.fitParam(0, min=-5, max=5), "sigma": ft.fitParam(4, min=1E-6)}
-        result = ft.fit(gauss1D, self.vec, self.pos, params=params)
+        result = ft.fit(_gauss1D, self.vec, self.pos, params=params)
         self.assertEqual(params["amplitude"], 5)
         self.assertEqual((params["center"].value, params["center"].min, params["center"].max, params["center"].vary), (0, -5, 5, True))
         self.assertTrue(np.isnan(params["center"].stderr) and np.isnan(params["center"].initValue))
         self.assertIsNot(result.params["center"], params["center"])
         self.assertEqual((result.params["center"].min, result.params["center"].max, result.params["sigma"].min), (-5, 5, 1E-6))
         # the same parameters can be used for another fit
-        self.assertEqual(ft.fit(gauss1D, self.vec, self.pos, params=params).bestValues, result.bestValues)
+        self.assertEqual(ft.fit(_gauss1D, self.vec, self.pos, params=params).bestValues, result.bestValues)
 
     def test_fit_params_at_limit(self):
         # the amplitude of the best fit (about 7) is above the upper limit
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING") as logs:
-            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+            result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
         self.assertIn("['amplitude'] ended on a limit", logs.output[0])
         self.assertTrue(result.success)
         self.assertEqual(result.method, "trf")
@@ -509,7 +513,7 @@ class test_fit_params(unittest.TestCase):
         self.assertTrue(np.isnan(result.params["amplitude"].stderr))
         self.assertFalse(result.params["center"].atLimit or result.params["sigma"].atLimit)
         # the other parameters as in the fit with the amplitude fixed at the limit, with the uncertainties scaled by the reduced chi-square of this fit
-        resultFixed = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(6.5, vary=False), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+        resultFixed = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(6.5, vary=False), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
         for name in ["center", "sigma"]:
             self.assertAlmostEqual(result.bestValues[name], resultFixed.bestValues[name], places=5)
             self.assertAlmostEqual(result.params[name].stderr / (resultFixed.params[name].stderr * np.sqrt(result.redChiSquare / resultFixed.redChiSquare)), 1, places=4)
@@ -521,7 +525,7 @@ class test_fit_params(unittest.TestCase):
     def test_fit_params_at_lower_limit_zero(self):
         vec = 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(line, vec, self.pos, params={"a": 1, "b": ft.fitParam(1, min=0)})
+            result = ft.fit(_line, vec, self.pos, params={"a": 1, "b": ft.fitParam(1, min=0)})
         self.assertTrue(result.params["b"].atLimit)
         self.assertAlmostEqual(result.bestValues["b"], 0, places=9)
         self.assertTrue(np.isfinite(result.params["a"].stderr))
@@ -530,7 +534,7 @@ class test_fit_params(unittest.TestCase):
         """A parameter of a small value with the limit at zero is not taken as being on the limit."""
         for scale in [1, 1E-10]:
             with self.subTest(scale=scale):
-                result = ft.fit(gauss1D, self.vec * scale, self.pos, params={"amplitude": ft.fitParam(5 * scale, min=0), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+                result = ft.fit(_gauss1D, self.vec * scale, self.pos, params={"amplitude": ft.fitParam(5 * scale, min=0), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
                 self.assertFalse(result.params["amplitude"].atLimit)
                 self.assertTrue(np.isfinite(result.params["amplitude"].stderr))
                 self.assertAlmostEqual(result.bestValues["amplitude"] / scale, 7, delta=0.2)
@@ -568,7 +572,7 @@ class test_fit_params(unittest.TestCase):
         for paramsName, (params, error) in paramsInvalid.items():
             with self.subTest(params=paramsName):
                 with self.assertRaises(error):
-                    ft.fit(gauss1D, self.vec, self.pos, params=params)  # type: ignore
+                    ft.fit(_gauss1D, self.vec, self.pos, params=params)  # type: ignore
 
 
 class test_fit_scaling(unittest.TestCase):
@@ -576,15 +580,15 @@ class test_fit_scaling(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
 
     def test_fit_scaling_data(self):
         for limited in [False, True]:
             sigmaMin = 1E-6 if limited else -np.inf
-            resultExpected = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=sigmaMin)})
+            resultExpected = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=sigmaMin)})
             for scale in [1E-10, 1E-3, 1E6]:
                 with self.subTest(limited=limited, scale=scale):
-                    result = ft.fit(gauss1D, self.vec * scale, self.pos, params={"amplitude": 5 * scale, "center": 0, "sigma": ft.fitParam(4, min=sigmaMin)})
+                    result = ft.fit(_gauss1D, self.vec * scale, self.pos, params={"amplitude": 5 * scale, "center": 0, "sigma": ft.fitParam(4, min=sigmaMin)})
                     self.assertTrue(result.success)
                     self.assertEqual(result.method, "trf" if limited else "lm")
                     for name, scaleParam in {"amplitude": scale, "center": 1, "sigma": 1}.items():
@@ -596,9 +600,9 @@ class test_fit_scaling(unittest.TestCase):
         # a dose-like image with small values, with the limits of the amplitude and the sigmas as in the spot analysis
         imgSpot = _createSpotImg(noise=0.2)
         params = {name: ft.fitParam(value, min=0 if name == "amplitude" else (1E-6 if "sigma" in name else -np.inf)) for name, value in spotStart.items()}
-        resultExpected = ft.fit(gauss2D, imgSpot, params=params)
+        resultExpected = ft.fit(_gauss2D, imgSpot, params=params)
         params["amplitude"] = ft.fitParam(spotStart["amplitude"] * 1E-10, min=0)
-        result = ft.fit(gauss2D, imgSpot * 1E-10, params=params)
+        result = ft.fit(_gauss2D, imgSpot * 1E-10, params=params)
         self.assertTrue(result.success)
         for name in spotTrue:
             scaleParam = 1E-10 if name == "amplitude" else 1
@@ -608,10 +612,10 @@ class test_fit_scaling(unittest.TestCase):
 
     def test_fit_scaling_positions(self):
         """Parameters of very small values, on which the model depends non-linearly, need the relative step of the derivatives (see Notes of the function)."""
-        resultExpected = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0.5, "sigma": 4})
+        resultExpected = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0.5, "sigma": 4})
         for limited in [False, True]:
             with self.subTest(limited=limited):
-                result = ft.fit(gauss1D, self.vec, self.pos * 1E-9, params={"amplitude": 5, "center": 0.5E-9, "sigma": ft.fitParam(4E-9, min=1E-15 if limited else -np.inf)}, solverOptions={"diff_step": 1E-8})
+                result = ft.fit(_gauss1D, self.vec, self.pos * 1E-9, params={"amplitude": 5, "center": 0.5E-9, "sigma": ft.fitParam(4E-9, min=1E-15 if limited else -np.inf)}, solverOptions={"diff_step": 1E-8})
                 self.assertTrue(result.success)
                 for name, scaleParam in {"amplitude": 1, "center": 1E-9, "sigma": 1E-9}.items():
                     self.assertAlmostEqual(result.bestValues[name] / scaleParam / resultExpected.bestValues[name], 1, places=5, msg=name)
@@ -622,14 +626,14 @@ class test_fit_result(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
-        self.result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
         self.imgSpot = _createSpotImg(noise=0.2)
-        self.resultImg = ft.fit(gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None))
+        self.resultImg = ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataRange=(5, None))
 
     def test_fit_result_types(self):
         self.assertIsInstance(self.result, ft.fitResult)
-        self.assertIs(self.result.func, gauss1D)
+        self.assertIs(self.result.func, _gauss1D)
         for name in ["chiSquare", "redChiSquare"]:
             self.assertIsInstance(getattr(self.result, name), float, msg=name)
         for name in ["nData", "nVarys", "nFree", "nFev"]:
@@ -648,7 +652,7 @@ class test_fit_result(unittest.TestCase):
 
     def test_fit_result_statistics(self):
         self.assertEqual((self.result.nData, self.result.nVarys, self.result.nFree), (81, 3, 78))
-        self.assertAlmostEqual(self.result.chiSquare, float(np.sum((self.vec - gauss1D(self.pos, **self.result.bestValues))**2)), places=10)
+        self.assertAlmostEqual(self.result.chiSquare, float(np.sum((self.vec - _gauss1D(self.pos, **self.result.bestValues))**2)), places=10)
         self.assertAlmostEqual(self.result.redChiSquare, self.result.chiSquare / 78, places=12)
         # the reduced chi-square is the estimate of the variance of the data (noise of 0.1)
         self.assertAlmostEqual(np.sqrt(self.result.redChiSquare), 0.1, delta=0.02)
@@ -669,12 +673,29 @@ class test_fit_result(unittest.TestCase):
         self.assertIsNone(self.result.dataError)
         bestFit = self.result.bestFit
         self.assertEqual((bestFit.shape, bestFit.dtype), (self.vec.shape, np.float64))
-        self.assertTrue(np.array_equal(bestFit, gauss1D(self.pos, **self.result.bestValues)))
+        self.assertTrue(np.array_equal(bestFit, _gauss1D(self.pos, **self.result.bestValues)))
         self.assertTrue(np.array_equal(self.result.residual, self.vec - bestFit))
         self.assertTrue(np.array_equal(self.result.usedMask, np.ones(self.vec.size, dtype=bool)))
         # the returned arrays are copies, which can be modified without changing the result
         bestFit[:] = 0
-        self.assertTrue(np.array_equal(self.result.bestFit, gauss1D(self.pos, **self.result.bestValues)))
+        self.assertTrue(np.array_equal(self.result.bestFit, _gauss1D(self.pos, **self.result.bestValues)))
+
+    def test_fit_result_dataError(self):
+        # a number is kept as a float, an array-like as a float64 array (a copy) and an image as the image
+        result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}, dataError=1)
+        self.assertIsInstance(result.dataError, float)
+        self.assertEqual(result.dataError, 1.0)
+        error = np.full(self.vec.size, 0.1, dtype="float32")
+        for errorName, dataError in {"array": error, "list": error.tolist()}.items():
+            with self.subTest(dataError=errorName):
+                result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}, dataError=dataError)
+                self.assertIsInstance(result.dataError, np.ndarray)
+                self.assertEqual((result.dataError.dtype, result.dataError.shape), (np.float64, self.vec.shape))
+                self.assertTrue(np.array_equal(result.dataError, error.astype("float64")))
+                self.assertFalse(np.shares_memory(result.dataError, error))
+        imgError = sitk.Cast(self.imgSpot, sitk.sitkFloat32) * 0 + 0.2
+        self.assertIs(ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=imgError).dataError, imgError)
+        self.assertEqual(ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=np.float32(0.5)).dataError, 0.5)
 
     def test_fit_result_pos_tuple(self):
         xs, ys = np.linspace(-3, 3, 13), np.linspace(10, 20, 9)
@@ -686,7 +707,7 @@ class test_fit_result(unittest.TestCase):
         self.assertEqual(result.data.shape, (13, 9))
         self.assertEqual(result.bestFit.shape, (13, 9))
         # a single position array given as a tuple of one array
-        result = ft.fit(line, 2 * xs + 1, (xs,), params={"a": 1, "b": 0})
+        result = ft.fit(_line, 2 * xs + 1, (xs,), params={"a": 1, "b": 0})
         self.assertIsInstance(result.pos, tuple)
 
     def test_fit_result_image(self):
@@ -698,16 +719,16 @@ class test_fit_result(unittest.TestCase):
             self.assertIsInstance(img, sitk.Image, msg=name)
             self.assertTrue(ft.compareImgFoR(img, self.imgSpot), msg=name)
             self.assertEqual(img.GetPixelIDTypeAsString(), "64-bit float", msg=name)
-        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(self.resultImg.bestFit), gauss2D(X, Y, **self.resultImg.bestValues)))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(self.resultImg.bestFit), _gauss2D(X, Y, **self.resultImg.bestValues)))
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(self.resultImg.residual), sitk.GetArrayFromImage(self.imgSpot) - sitk.GetArrayFromImage(self.resultImg.bestFit)))
 
     def test_fit_result_image_types(self):
         # images of different types are fitted in float64
-        resultExpected = ft.fit(gauss2D, sitk.Cast(sitk.Round(self.imgSpot * 100), sitk.sitkFloat64), params={**spotStart, "amplitude": 800})
+        resultExpected = ft.fit(_gauss2D, sitk.Cast(sitk.Round(self.imgSpot * 100), sitk.sitkFloat64), params={**spotStart, "amplitude": 800})
         for dtype in ["int16", "int32", "int64", "float32"]:
             with self.subTest(dtype=dtype):
                 imgSpot = sitk.Cast(sitk.Round(self.imgSpot * 100), ft._helper.getSITKPixelID(dtype))
-                result = ft.fit(gauss2D, imgSpot, params={**spotStart, "amplitude": 800})
+                result = ft.fit(_gauss2D, imgSpot, params={**spotStart, "amplitude": 800})
                 np.testing.assert_allclose(list(result.bestValues.values()), list(resultExpected.bestValues.values()), rtol=1E-9)
                 self.assertEqual(result.bestFit.GetPixelIDTypeAsString(), "64-bit float")
                 self.assertIs(result.data, imgSpot)
@@ -718,15 +739,15 @@ class test_fit_result(unittest.TestCase):
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(self.resultImg.eval()), sitk.GetArrayFromImage(self.resultImg.bestFit)))
         # at new positions
         posFine = np.linspace(-30, 30, 600)
-        self.assertTrue(np.array_equal(self.result.eval(posFine), gauss1D(posFine, **self.result.bestValues)))
-        self.assertTrue(np.array_equal(self.result.eval(posFine.reshape(3, 200)), gauss1D(posFine, **self.result.bestValues).reshape(3, 200)))
-        self.assertTrue(np.array_equal(self.result.eval(posFine.tolist()), gauss1D(posFine, **self.result.bestValues)))
-        self.assertEqual(self.result.eval(1.5), gauss1D(1.5, **self.result.bestValues))
+        self.assertTrue(np.array_equal(self.result.eval(posFine), _gauss1D(posFine, **self.result.bestValues)))
+        self.assertTrue(np.array_equal(self.result.eval(posFine.reshape(3, 200)), _gauss1D(posFine, **self.result.bestValues).reshape(3, 200)))
+        self.assertTrue(np.array_equal(self.result.eval(posFine.tolist()), _gauss1D(posFine, **self.result.bestValues)))
+        self.assertEqual(self.result.eval(1.5), _gauss1D(1.5, **self.result.bestValues))
         # a result of an image fit at arrays of positions (which are broadcast)
         xs, ys = np.linspace(-5, 5, 11), np.linspace(-8, 2, 6)
         modelArr = self.resultImg.eval((xs[:, np.newaxis], ys[np.newaxis, :]))
         self.assertEqual(modelArr.shape, (11, 6))
-        self.assertTrue(np.array_equal(modelArr, gauss2D(xs[:, np.newaxis], ys[np.newaxis, :], **self.resultImg.bestValues)))
+        self.assertTrue(np.array_equal(modelArr, _gauss2D(xs[:, np.newaxis], ys[np.newaxis, :], **self.resultImg.bestValues)))
 
     def test_fit_result_eval_image(self):
         # on the grid of another image
@@ -736,11 +757,11 @@ class test_fit_result(unittest.TestCase):
         self.assertTrue(ft.compareImgFoR(imgModel, imgOther))
         self.assertEqual(imgModel.GetPixelIDTypeAsString(), "64-bit float")
         X, Y = ft.getVoxelCentresGrid(imgOther)
-        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgModel), gauss2D(X, Y, **self.resultImg.bestValues)))
-        self.assertEqual(imgModel[3, 5], float(gauss2D(*imgOther.TransformIndexToPhysicalPoint([3, 5]), **self.resultImg.bestValues)))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgModel), _gauss2D(X, Y, **self.resultImg.bestValues)))
+        self.assertEqual(imgModel[3, 5], float(_gauss2D(*imgOther.TransformIndexToPhysicalPoint([3, 5]), **self.resultImg.bestValues)))
         # a result of an array fit on the grid of an image
-        resultArr = ft.fit(gauss2D, sitk.GetArrayFromImage(self.imgSpot), ft.getVoxelCentresGrid(self.imgSpot), params=spotStart)
-        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(resultArr.eval(imgOther)), gauss2D(X, Y, **resultArr.bestValues)))
+        resultArr = ft.fit(_gauss2D, sitk.GetArrayFromImage(self.imgSpot), ft.getVoxelCentresGrid(self.imgSpot), params=spotStart)
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(resultArr.eval(imgOther)), _gauss2D(X, Y, **resultArr.bestValues)))
 
     def test_fit_result_eval_invalid(self):
         with self.assertRaises(ValueError):
@@ -761,10 +782,10 @@ class test_fit_evalStd(unittest.TestCase):
         rng = np.random.default_rng(1)
         self.pos = np.linspace(-5, 12, 40)
         self.vec = 2.0 * self.pos - 1.0 + rng.normal(0, 0.3, self.pos.size)
-        self.result = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0})
+        self.result = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0})
         self.posGauss = np.linspace(-20, 20, 81)
-        self.vecGauss = gauss1D(self.posGauss, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.posGauss.size)
-        self.resultGauss = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4})
+        self.vecGauss = _gauss1D(self.posGauss, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.posGauss.size)
+        self.resultGauss = ft.fit(_gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4})
 
     @staticmethod
     def _lineStd(result, pos):
@@ -802,7 +823,7 @@ class test_fit_evalStd(unittest.TestCase):
     def test_evalStd_dataError(self):
         for absoluteError in [False, True]:
             with self.subTest(absoluteError=absoluteError):
-                result = ft.fit(line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=0.6, absoluteError=absoluteError)
+                result = ft.fit(_line, self.vec, self.pos, params={"a": 1, "b": 0}, dataError=0.6, absoluteError=absoluteError)
                 np.testing.assert_allclose(result.evalStd(), self._lineStd(result, self.pos), rtol=1E-8)
         # with the absolute uncertainties of the data twice as large as the scatter, the standard deviation of the model is twice as large
         np.testing.assert_allclose(result.evalStd() / self.result.evalStd(), 0.6 / np.sqrt(self.result.redChiSquare), rtol=1E-6)
@@ -817,21 +838,21 @@ class test_fit_evalStd(unittest.TestCase):
     def test_evalStd_statistical(self):
         """The spread of the fitted model over many noise realisations agrees with the calculated standard deviation."""
         posCheck = np.array([-2.0, 0.5, 1.5, 3.0, 5.0])
-        results = [ft.fit(gauss1D, gauss1D(self.posGauss, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, self.posGauss.size), self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(300)]
+        results = [ft.fit(_gauss1D, _gauss1D(self.posGauss, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, self.posGauss.size), self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(300)]
         spread = np.std([result.eval(posCheck) for result in results], axis=0, ddof=1)
         stdMean = np.mean([result.evalStd(posCheck) for result in results], axis=0)
         np.testing.assert_allclose(spread / stdMean, 1, atol=0.15)
 
     def test_evalStd_fixed(self):
         # a parameter which was not varied does not contribute
-        result = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": ft.fitParam(1.5, vary=False), "sigma": 4})
+        result = ft.fit(_gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": ft.fitParam(1.5, vary=False), "sigma": 4})
         np.testing.assert_allclose(result.evalStd(), self._gaussStd(result, self.posGauss, names=("amplitude", "sigma")), rtol=1E-6, atol=1E-12)
         self.assertLess(result.evalStd(1.5 + 2.5), self.resultGauss.evalStd(1.5 + 2.5))
 
     def test_evalStd_at_limit(self):
         # a parameter which ended on a limit does not contribute
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+            result = ft.fit(_gauss1D, self.vecGauss, self.posGauss, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
         self.assertTrue(result.params["amplitude"].atLimit)
         std = result.evalStd()
         self.assertTrue(np.all(np.isfinite(std)))
@@ -848,13 +869,13 @@ class test_fit_evalStd(unittest.TestCase):
             self.assertTrue(np.all(np.isnan(std)))
         # a fit which did not converge
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4}, solverOptions={"max_nfev": 1})
+            result = ft.fit(_gauss1D, self.vecGauss, self.posGauss, params={"amplitude": 5, "center": 0, "sigma": 4}, solverOptions={"max_nfev": 1})
         self.assertTrue(np.all(np.isnan(result.evalStd())))
 
     def test_evalStd_image(self):
         imgSpot = _createSpotImg(noise=0.2)
-        result = ft.fit(gauss2D, imgSpot, params=spotStart, dataRange=(5, None))
-        resultArr = ft.fit(gauss2D, sitk.GetArrayFromImage(imgSpot), ft.getVoxelCentresGrid(imgSpot), params=spotStart, dataRange=(5, None))
+        result = ft.fit(_gauss2D, imgSpot, params=spotStart, dataRange=(5, None))
+        resultArr = ft.fit(_gauss2D, sitk.GetArrayFromImage(imgSpot), ft.getVoxelCentresGrid(imgSpot), params=spotStart, dataRange=(5, None))
         # at the voxels of the data image, also for the voxels excluded from the fit
         imgStd = result.evalStd()
         self.assertIsInstance(imgStd, sitk.Image)
@@ -887,8 +908,8 @@ class test_fit_derive(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
-        self.result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4})
         self.values = self.result.bestValues
         self.covar = {(name1, name2): self.result.covar[idx1, idx2] for idx1, name1 in enumerate(self.result.varNames) for idx2, name2 in enumerate(self.result.varNames)}
 
@@ -934,12 +955,12 @@ class test_fit_derive(unittest.TestCase):
 
     def test_derive_statistical(self):
         """The spread of a derived quantity over many noise realisations agrees with the calculated uncertainty."""
-        results = [ft.fit(gauss1D, gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, self.pos.size), self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(300)]
+        results = [ft.fit(_gauss1D, _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(seed).normal(0, 0.1, self.pos.size), self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}) for seed in range(300)]
         derived = [result.derive(lambda amplitude, sigma: amplitude * sigma * np.sqrt(2 * np.pi)) for result in results]
         self.assertAlmostEqual(np.std([value for value, _ in derived], ddof=1) / np.mean([uncertainty for _, uncertainty in derived]), 1, delta=0.15)
 
     def test_derive_fixed(self):
-        result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": ft.fitParam(1.5, vary=False), "sigma": 4})
+        result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": ft.fitParam(1.5, vary=False), "sigma": 4})
         # a quantity depending only on a parameter which was not varied has no uncertainty
         self.assertEqual(result.derive(lambda center: 2 * center), (3.0, 0.0))
         # the fixed parameter does not contribute to the uncertainty
@@ -949,7 +970,7 @@ class test_fit_derive(unittest.TestCase):
 
     def test_derive_at_limit(self):
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
+            result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": 0, "sigma": ft.fitParam(4, min=1E-6)})
         # the parameter on the limit is taken as fixed
         value, uncertainty = result.derive(lambda amplitude: 2 * amplitude)
         self.assertAlmostEqual(value, 13, places=8)
@@ -971,13 +992,13 @@ class test_fit_derive(unittest.TestCase):
         np.testing.assert_allclose(uncertainty, [[stderrAmplitude, stderrSigma, 2.355 * stderrSigma], [uncertaintySum, 0, 2 * sigma * stderrSigma]], rtol=1E-7, atol=1E-12)
         # the model at given positions as a derived quantity has the same uncertainty as from evalStd
         posCheck = np.array([0.0, 1.5, 4.0])
-        value, uncertainty = self.result.derive(lambda amplitude, center, sigma: gauss1D(posCheck, amplitude, center, sigma))
+        value, uncertainty = self.result.derive(lambda amplitude, center, sigma: _gauss1D(posCheck, amplitude, center, sigma))
         np.testing.assert_allclose(value, self.result.eval(posCheck), rtol=1E-12)
         np.testing.assert_allclose(uncertainty, self.result.evalStd(posCheck), rtol=1E-12)
 
     def test_derive_not_available(self):
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}, solverOptions={"max_nfev": 1})
+            result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 4}, solverOptions={"max_nfev": 1})
         value, uncertainty = result.derive(lambda sigma: 2.355 * sigma)
         self.assertEqual(value, 2.355 * result.bestValues["sigma"])
         self.assertTrue(np.isnan(uncertainty))
@@ -1005,15 +1026,15 @@ class test_fit_report(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
         self.params = {"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=1E-6)}
-        self.result = ft.fit(gauss1D, self.vec, self.pos, params=self.params)
+        self.result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params)
 
     def test_report(self):
         report = self.result.report()
         self.assertIsInstance(report, str)
         lines = report.split("\n")
-        self.assertEqual(lines[0], "Fit of the model function 'gauss1D' with the method 'trf': converged")
+        self.assertEqual(lines[0], "Fit of the model function '_gauss1D' with the method 'trf': converged")
         self.assertEqual(lines[1].split(), ["message:"] + self.result.message.split())
         self.assertEqual(lines[2].split(), ["data", "points", "used/all:", "81/81"])
         self.assertEqual(lines[3].split(), ["varied", "parameters:", "3"])
@@ -1029,28 +1050,30 @@ class test_fit_report(unittest.TestCase):
         self.assertEqual(lines[11].strip(), "correlations:")
         self.assertEqual(lines[12].split(), ["amplitude,", "sigma", "=", f"{self.result.correl[0, 2]:.3f}"])
         self.assertEqual(len(lines), 13)  # the correlations of the centre with the other parameters are below 0.1 and are not listed
-        # all the lines after the first one are indented
-        self.assertTrue(all(line.startswith("    ") for line in lines[1:]))
+        # all the lines after the first one are indented with a tabulator, and the lines of the parameters and of the correlations with two
+        self.assertTrue(all(line.startswith("\t") for line in lines[1:]))
+        self.assertEqual([line.startswith("\t\t") for line in lines[1:]], [False] * 7 + [True] * 3 + [False] + [True])
+        self.assertNotIn("    ", "".join(line[:4] for line in lines))
 
     def test_report_used_points(self):
-        result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataRange=(1, None))
+        result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataRange=(1, None))
         self.assertIn(f"data points used/all: {int((self.vec >= 1).sum())}/81", result.report())
 
     def test_report_fixed_and_limits(self):
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": ft.fitParam(1.5, vary=False), "sigma": ft.fitParam(4, min=1E-6, max=100)})
+            result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": ft.fitParam(5, max=6.5), "center": ft.fitParam(1.5, vary=False), "sigma": ft.fitParam(4, min=1E-6, max=100)})
         lines = [line.strip() for line in result.report().split("\n")]
         self.assertIn("amplitude = 6.5 (at the upper limit), start value 5, limits [-inf, 6.5]", lines)
         self.assertIn("center    = 1.5 (fixed)", lines)
         self.assertTrue(any(line.startswith("sigma     = ") and line.endswith("limits [1e-06, 100]") for line in lines))
         self.assertNotIn("correlations:", lines)  # a single parameter with an uncertainty
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": ft.fitParam(1, min=0)})
+            result = ft.fit(_line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": ft.fitParam(1, min=0)})
         self.assertIn("(at the lower limit), start value 1, limits [0, inf]", result.report())
 
     def test_report_correlations(self):
         # only the correlations of at least 0.1 are listed
-        result = ft.fit(gauss2D, _createSpotImg(noise=0.2), params=spotStart, dataRange=(5, None))
+        result = ft.fit(_gauss2D, _createSpotImg(noise=0.2), params=spotStart, dataRange=(5, None))
         lines = [line.strip() for line in result.report().split("\n")]
         correlations = [float(line.split("=")[1]) for line in lines[lines.index("correlations:") + 1:]]
         correlationsAll = result.correl[np.triu_indices(6, k=1)]
@@ -1072,7 +1095,7 @@ class test_fit_report(unittest.TestCase):
 
     def test_report_not_converged(self):
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, solverOptions={"max_nfev": 1})
+            result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params, solverOptions={"max_nfev": 1})
         report = result.report()
         self.assertIn("NOT converged", report.split("\n")[0])
         self.assertEqual(report.count("(uncertainty not calculated)"), 3)
@@ -1084,20 +1107,20 @@ class test_fit_report(unittest.TestCase):
 
     def test_fit_displayInfo(self):
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="INFO") as logs:
-            result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, displayInfo=True)
+            result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params, displayInfo=True)
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(logs.records[0].levelname, "INFO")
         self.assertEqual(logs.records[0].getMessage(), result.report())
         with self.assertNoLogs(ft.Miscellaneous.fit._logger, level="INFO"):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params)
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, displayInfo=False)
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params)
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, displayInfo=False)
 
 
 class test_fit_noConvergence(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
 
     def _assertNotConverged(self, result):
         self.assertFalse(result.success)
@@ -1113,7 +1136,7 @@ class test_fit_noConvergence(unittest.TestCase):
         for limited in [False, True]:
             with self.subTest(limited=limited):
                 with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING") as logs:
-                    result = ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=1E-6 if limited else -np.inf)}, solverOptions={"max_nfev": 1})
+                    result = ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=1E-6 if limited else -np.inf)}, solverOptions={"max_nfev": 1})
                 self.assertIn("did not converge", logs.output[0])
                 self._assertNotConverged(result)
                 self.assertIn("maximum number of function evaluations", result.message)
@@ -1248,9 +1271,9 @@ class test_fit_robustness(unittest.TestCase):
 
     def test_fit_close_to_limit(self):
         # an optimum inside the limits but closer to a limit than its uncertainty is not on the limit
-        resultFree = ft.fit(line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": 0})
+        resultFree = ft.fit(_line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": 0})
         limit = resultFree.bestValues["b"] - 0.01 * resultFree.params["b"].stderr
-        result = ft.fit(line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": ft.fitParam(0, min=limit)})
+        result = ft.fit(_line, 2 * self.pos - 1 + np.random.default_rng(0).normal(0, 0.1, self.pos.size), self.pos, params={"a": 1, "b": ft.fitParam(0, min=limit)})
         self.assertFalse(result.params["b"].atLimit)
         self.assertAlmostEqual(result.bestValues["b"], resultFree.bestValues["b"], delta=1E-3 * resultFree.params["b"].stderr)
         self.assertAlmostEqual(result.params["b"].stderr / resultFree.params["b"].stderr, 1, delta=1E-3)
@@ -1259,12 +1282,12 @@ class test_fit_robustness(unittest.TestCase):
         """A parameter strongly correlated with a parameter on its limit is not taken as being on its own limit."""
         pos = np.linspace(1000, 1010, 41)  # positions far from zero: the slope and the intercept of a line are strongly correlated
         vec = 2 * pos - 1 + np.random.default_rng(0).normal(0, 0.1, pos.size)
-        resultFree = ft.fit(line, vec, pos, params={"a": 1, "b": 0})
+        resultFree = ft.fit(_line, vec, pos, params={"a": 1, "b": 0})
         self.assertLess(resultFree.correl[0, 1], -0.9999)
         # the intercept limited below its best value by half of its uncertainty
         limitB = resultFree.bestValues["b"] - 0.5 * resultFree.params["b"].stderr
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING"):
-            resultLimited = ft.fit(line, vec, pos, params={"a": 1, "b": ft.fitParam(limitB - 10, max=limitB)})
+            resultLimited = ft.fit(_line, vec, pos, params={"a": 1, "b": ft.fitParam(limitB - 10, max=limitB)})
         self.assertTrue(resultLimited.params["b"].atLimit)
         self.assertFalse(resultLimited.params["a"].atLimit)
         # additionally a limit of the slope, which is not reached: it is closer to the fitted slope than a tenth of the uncertainty
@@ -1273,7 +1296,7 @@ class test_fit_robustness(unittest.TestCase):
         self.assertGreater(limitA, resultFree.bestValues["a"])
         self.assertGreater(resultLimited.bestValues["a"] - limitA, 5 * resultLimited.params["a"].stderr)
         with self.assertLogs(ft.Miscellaneous.fit._logger, level="WARNING") as logs:
-            result = ft.fit(line, vec, pos, params={"a": ft.fitParam(limitA + 1, min=limitA), "b": ft.fitParam(limitB - 10, max=limitB)})
+            result = ft.fit(_line, vec, pos, params={"a": ft.fitParam(limitA + 1, min=limitA), "b": ft.fitParam(limitB - 10, max=limitB)})
         self.assertIn("['b'] ended on a limit", logs.output[0])
         self.assertTrue(result.params["b"].atLimit)
         self.assertFalse(result.params["a"].atLimit)
@@ -1377,20 +1400,20 @@ class test_fit_solverOptions(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
         self.params = {"amplitude": 5, "center": 0, "sigma": 4}
-        self.result = ft.fit(gauss1D, self.vec, self.pos, params=self.params)
+        self.result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params)
 
     def test_fit_method(self):
         for method in ["lm", "trf", "dogbox"]:
             with self.subTest(method=method):
-                result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, solverOptions={"method": method})
+                result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params, solverOptions={"method": method})
                 self.assertEqual(result.method, method)
                 np.testing.assert_allclose(list(result.bestValues.values()), list(self.result.bestValues.values()), rtol=1E-6)
                 np.testing.assert_allclose(result.covar, self.result.covar, rtol=1E-4, atol=1E-10)
 
     def test_fit_tolerance(self):
-        result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, solverOptions={"ftol": 1E-3, "xtol": 1E-3})
+        result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params, solverOptions={"ftol": 1E-3, "xtol": 1E-3})
         self.assertTrue(result.success)
         self.assertLess(result.nFev, self.result.nFev)
 
@@ -1402,7 +1425,7 @@ class test_fit_solverOptions(unittest.TestCase):
 
         for optionsName, options in {"3-point": {"jac": "3-point"}, "2-point": {"jac": "2-point"}, "diff_step": {"diff_step": 1E-6}, "analytic": {"jac": jacobian}}.items():
             with self.subTest(solverOptions=optionsName):
-                result = ft.fit(gauss1D, self.vec, self.pos, params=self.params, solverOptions=options)
+                result = ft.fit(_gauss1D, self.vec, self.pos, params=self.params, solverOptions=options)
                 np.testing.assert_allclose(list(result.bestValues.values()), list(self.result.bestValues.values()), rtol=1E-6)
                 np.testing.assert_allclose(result.covar, self.result.covar, rtol=1E-3, atol=1E-8)
 
@@ -1410,13 +1433,13 @@ class test_fit_solverOptions(unittest.TestCase):
         # a fit with a robust loss function is less sensitive to outliers
         vec = self.vec.copy()
         vec[[10, 30, 60]] += 5
-        resultLeastSquares = ft.fit(gauss1D, vec, self.pos, params=self.params)
-        resultRobust = ft.fit(gauss1D, vec, self.pos, params=self.params, solverOptions={"loss": "soft_l1", "f_scale": 0.1, "method": "trf"})
+        resultLeastSquares = ft.fit(_gauss1D, vec, self.pos, params=self.params)
+        resultRobust = ft.fit(_gauss1D, vec, self.pos, params=self.params, solverOptions={"loss": "soft_l1", "f_scale": 0.1, "method": "trf"})
         self.assertTrue(resultRobust.success)
         for name in self.params:
             self.assertLess(abs(resultRobust.bestValues[name] - self.result.bestValues[name]), abs(resultLeastSquares.bestValues[name] - self.result.bestValues[name]), msg=name)
         # the same values as from the solver used directly
-        solverResult = least_squares(lambda values: gauss1D(self.pos, *values) - vec, [5, 0, 4], loss="soft_l1", f_scale=0.1, method="trf", x_scale="jac", gtol=None)
+        solverResult = least_squares(lambda values: _gauss1D(self.pos, *values) - vec, [5, 0, 4], loss="soft_l1", f_scale=0.1, method="trf", x_scale="jac", gtol=None)
         np.testing.assert_allclose(list(resultRobust.bestValues.values()), solverResult.x, rtol=1E-5)
 
     def test_fit_solverOptions_invalid(self):
@@ -1425,17 +1448,17 @@ class test_fit_solverOptions(unittest.TestCase):
         for optionsName, (options, error) in optionsInvalid.items():
             with self.subTest(solverOptions=optionsName):
                 with self.assertRaises(error):
-                    ft.fit(gauss1D, self.vec, self.pos, params=self.params, solverOptions=options)  # type: ignore
+                    ft.fit(_gauss1D, self.vec, self.pos, params=self.params, solverOptions=options)  # type: ignore
         # the Levenberg-Marquardt method cannot be used with limits
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=0)}, solverOptions={"method": "lm"})
+            ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=0)}, solverOptions={"method": "lm"})
 
 
 class test_fit_invalid(unittest.TestCase):
 
     def setUp(self):
         self.pos = np.linspace(-20, 20, 81)
-        self.vec = gauss1D(self.pos, 7.0, 1.5, 2.5)
+        self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5)
         self.params = {"amplitude": 5, "center": 0, "sigma": 4}
         self.imgSpot = _createSpotImg()
         self.arrSpot = sitk.GetArrayFromImage(self.imgSpot)
@@ -1443,13 +1466,13 @@ class test_fit_invalid(unittest.TestCase):
 
     def test_fit_invalid_func(self):
         with self.assertRaises(TypeError):
-            ft.fit("gauss1D", self.vec, self.pos, params=self.params)  # type: ignore
+            ft.fit("_gauss1D", self.vec, self.pos, params=self.params)  # type: ignore
         with self.assertRaises(TypeError):
-            ft.fit(lambda x, *values: gauss1D(x, *values), self.vec, self.pos, params=self.params)
+            ft.fit(lambda x, *values: _gauss1D(x, *values), self.vec, self.pos, params=self.params)
         with self.assertRaises(TypeError):
-            ft.fit(lambda x, **values: gauss1D(x, **values), self.vec, self.pos, params=self.params)
+            ft.fit(lambda x, **values: _gauss1D(x, **values), self.vec, self.pos, params=self.params)
         with self.assertRaises(TypeError):
-            ft.fit(np.vectorize(gauss1D), self.vec, self.pos, params=self.params)
+            ft.fit(np.vectorize(_gauss1D), self.vec, self.pos, params=self.params)
         with self.assertRaises(TypeError):
             ft.fit(lambda *, x, a: a * x, self.vec, self.pos, params={"a": 1})  # keyword-only position
         with self.assertRaises(ValueError):
@@ -1460,79 +1483,79 @@ class test_fit_invalid(unittest.TestCase):
     def test_fit_invalid_data(self):
         for data in ["data", "5.0", [1 + 2j] * 81, [None] * 81, self.vec > 1]:
             with self.assertRaises(TypeError):
-                ft.fit(gauss1D, data, self.pos, params=self.params)  # type: ignore
+                ft.fit(_gauss1D, data, self.pos, params=self.params)  # type: ignore
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, 5.0, 1.0, params=self.params)
+            ft.fit(_gauss1D, 5.0, 1.0, params=self.params)
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, [], [], params=self.params)
+            ft.fit(_gauss1D, [], [], params=self.params)
         with self.assertRaises(TypeError):
-            ft.fit(gauss2D, sitk.Compose([self.imgSpot] * 3), params=spotStart)
+            ft.fit(_gauss2D, sitk.Compose([self.imgSpot] * 3), params=spotStart)
         with self.assertRaises(TypeError):
-            ft.fit(gauss2D, sitk.Cast(sitk.Cast(self.imgSpot, sitk.sitkUInt8), sitk.sitkLabelUInt8), params=spotStart)
+            ft.fit(_gauss2D, sitk.Cast(sitk.Cast(self.imgSpot, sitk.sitkUInt8), sitk.sitkLabelUInt8), params=spotStart)
 
     def test_fit_invalid_pos(self):
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, params=self.params)  # missing for an array
+            ft.fit(_gauss1D, self.vec, params=self.params)  # missing for an array
         with self.assertRaises(ValueError):
-            ft.fit(gauss2D, self.imgSpot, self.posSpot, params=spotStart)  # given for an image
+            ft.fit(_gauss2D, self.imgSpot, self.posSpot, params=spotStart)  # given for an image
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, self.pos[:-1], params=self.params)  # wrong shape
+            ft.fit(_gauss1D, self.vec, self.pos[:-1], params=self.params)  # wrong shape
         with self.assertRaises(ValueError):
-            ft.fit(gauss2D, self.arrSpot, list(self.posSpot), params=spotStart)  # a list and not a tuple of two position arrays
+            ft.fit(_gauss2D, self.arrSpot, list(self.posSpot), params=spotStart)  # a list and not a tuple of two position arrays
         with self.assertRaises(ValueError):
-            ft.fit(gauss2D, self.arrSpot, self.posSpot[0], params=spotStart)  # one position array for a model of two positions
+            ft.fit(_gauss2D, self.arrSpot, self.posSpot[0], params=spotStart)  # one position array for a model of two positions
         for pos in ["pos", "1.5", [None] * 81]:
             with self.assertRaises(TypeError):
-                ft.fit(gauss1D, self.vec, pos, params=self.params)  # type: ignore
+                ft.fit(_gauss1D, self.vec, pos, params=self.params)  # type: ignore
 
     def test_fit_invalid_mask(self):
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, mask=np.ones(80, dtype=bool))  # wrong shape
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, mask=np.ones(80, dtype=bool))  # wrong shape
         with self.assertRaises(TypeError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, mask=self.vec)  # not boolean
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, mask=self.vec)  # not boolean
         with self.assertRaises(TypeError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, mask=sitk.Cast(self.imgSpot, sitk.sitkUInt8))  # image for an array
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, mask=sitk.Cast(self.imgSpot, sitk.sitkUInt8))  # image for an array
         with self.assertRaises(TypeError):
-            ft.fit(gauss2D, self.imgSpot, params=spotStart, mask=self.arrSpot > 5)  # array for an image
+            ft.fit(_gauss2D, self.imgSpot, params=spotStart, mask=self.arrSpot > 5)  # array for an image
         with self.assertRaises(TypeError):
-            ft.fit(gauss2D, self.imgSpot, params=spotStart, mask=self.imgSpot)  # not a binary mask
+            ft.fit(_gauss2D, self.imgSpot, params=spotStart, mask=self.imgSpot)  # not a binary mask
         imgMaskOther = ft.createImg([101, 81], spacing=[0.5, 0.5], origin=[-25.0, -20.5], dtype="uint8") + 1
         with self.assertRaises(ValueError):
-            ft.fit(gauss2D, self.imgSpot, params=spotStart, mask=imgMaskOther)  # another frame of reference
+            ft.fit(_gauss2D, self.imgSpot, params=spotStart, mask=imgMaskOther)  # another frame of reference
 
     def test_fit_invalid_dataRange(self):
         for dataRange in [5, (1,), (1, 2, 3), (2, 1), ("a", 2), (np.nan, 2)]:
             with self.subTest(dataRange=dataRange):
                 with self.assertRaises(ValueError):
-                    ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataRange=dataRange)  # type: ignore
+                    ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataRange=dataRange)  # type: ignore
 
     def test_fit_invalid_dataError(self):
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataError=np.ones(80))  # wrong shape
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataError=np.ones(80))  # wrong shape
         with self.assertRaises(TypeError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataError="0.1")  # type: ignore
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataError="0.1")  # type: ignore
         with self.assertRaises(TypeError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataError=[None] * 81)  # type: ignore
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataError=[None] * 81)  # type: ignore
         with self.assertRaises(TypeError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataError=self.imgSpot)  # image for an array
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataError=self.imgSpot)  # image for an array
         with self.assertRaises(TypeError):
-            ft.fit(gauss2D, self.imgSpot, params=spotStart, dataError=np.ones(self.arrSpot.shape))  # array for an image
+            ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=np.ones(self.arrSpot.shape))  # array for an image
         with self.assertRaises(TypeError):
-            ft.fit(gauss2D, self.imgSpot, params=spotStart, dataError=sitk.Compose([self.imgSpot] * 2))  # vector image
+            ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=sitk.Compose([self.imgSpot] * 2))  # vector image
         with self.assertRaises(ValueError):
-            ft.fit(gauss2D, self.imgSpot, params=spotStart, dataError=ft.createImg([101, 80], spacing=[0.5, 0.5], origin=[-25.0, -20.0]) + 1)  # another frame of reference
+            ft.fit(_gauss2D, self.imgSpot, params=spotStart, dataError=ft.createImg([101, 80], spacing=[0.5, 0.5], origin=[-25.0, -20.0]) + 1)  # another frame of reference
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, absoluteError=True)  # no data uncertainties
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, absoluteError=True)  # no data uncertainties
 
     def test_fit_invalid_points_number(self):
         # the number of the used data points must be larger than the number of the varied parameters
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec[:3], self.pos[:3], params=self.params)
+            ft.fit(_gauss1D, self.vec[:3], self.pos[:3], params=self.params)
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, self.vec, self.pos, params=self.params, dataRange=(6.9, None))
+            ft.fit(_gauss1D, self.vec, self.pos, params=self.params, dataRange=(6.9, None))
         with self.assertRaises(ValueError):
-            ft.fit(gauss1D, np.full(81, np.nan), self.pos, params=self.params)
-        result = ft.fit(gauss1D, self.vec[38:42], self.pos[38:42], params=self.params)
+            ft.fit(_gauss1D, np.full(81, np.nan), self.pos, params=self.params)
+        result = ft.fit(_gauss1D, self.vec[38:42], self.pos[38:42], params=self.params)
         self.assertEqual((result.nData, result.nFree), (4, 1))
 
     def test_fit_invalid_model_values(self):
@@ -1540,7 +1563,7 @@ class test_fit_invalid(unittest.TestCase):
             ft.fit(lambda x, a, b: np.full(x.size, np.nan), self.vec, self.pos, params={"a": 1, "b": 1})  # non-finite for the start values
         with np.errstate(divide="ignore", invalid="ignore"):
             with self.assertRaises(ValueError):
-                ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 0})  # division by zero for the start values
+                ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": 0})  # division by zero for the start values
         with self.assertRaises(ValueError):
             ft.fit(lambda x, a, b: np.zeros(5), self.vec, self.pos, params={"a": 1, "b": 1})  # wrong shape
         with self.assertRaises(ValueError):
@@ -1551,12 +1574,12 @@ class test_fit_invalid(unittest.TestCase):
 
     def test_fit_invalid_logged(self):
         """The errors are logged as coming from the function in which they are detected (or which uses a private function detecting them)."""
-        cases = {"fit": lambda: ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0}),  # raised in the function itself
-                 "fit (data)": lambda: ft.fit(gauss1D, "data", self.pos, params=self.params),  # raised in a private function
-                 "fit (param)": lambda: ft.fit(gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=5)}),  # raised in a private method
-                 "eval": lambda: ft.fit(gauss1D, self.vec + 0.1, self.pos, params=self.params).eval((self.pos, self.pos)),
-                 "evalStd": lambda: ft.fit(gauss1D, self.vec + 0.1, self.pos, params=self.params).evalStd("pos"),
-                 "derive": lambda: ft.fit(gauss1D, self.vec + 0.1, self.pos, params=self.params).derive(lambda sigma: "wide")}
+        cases = {"fit": lambda: ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0}),  # raised in the function itself
+                 "fit (data)": lambda: ft.fit(_gauss1D, "data", self.pos, params=self.params),  # raised in a private function
+                 "fit (param)": lambda: ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "sigma": ft.fitParam(4, min=5)}),  # raised in a private method
+                 "eval": lambda: ft.fit(_gauss1D, self.vec + 0.1, self.pos, params=self.params).eval((self.pos, self.pos)),
+                 "evalStd": lambda: ft.fit(_gauss1D, self.vec + 0.1, self.pos, params=self.params).evalStd("pos"),
+                 "derive": lambda: ft.fit(_gauss1D, self.vec + 0.1, self.pos, params=self.params).derive(lambda sigma: "wide")}
         for caseName, function in cases.items():
             with self.subTest(case=caseName):
                 with self.assertLogs("fredtools.Miscellaneous.fit", level="ERROR") as logs, self.assertRaises((TypeError, ValueError)):
@@ -1564,6 +1587,27 @@ class test_fit_invalid(unittest.TestCase):
                 self.assertEqual(len(logs.records), 1)
                 self.assertEqual(logs.records[0].name, "fredtools.Miscellaneous.fit")
                 self.assertEqual(logs.records[0].funcName, caseName.split()[0])
+
+    def test_fit_invalid_params_message(self):
+        """The errors about the parameters tell which arguments of the model function are taken as the positions."""
+        with self.assertRaises(ValueError) as error:
+            ft.fit(_gauss1D, self.vec, self.pos, params={"amplitude": 5, "center": 0, "width": 4})
+        self.assertIn("The parameter(s) ['width'] are not parameters of the model function.", str(error.exception))
+        self.assertIn("The first 1 argument(s) ['x'] of the model function are taken as the positions, because 1 position array(s) were given", str(error.exception))
+        self.assertIn("its parameters are ['amplitude', 'center', 'sigma']", str(error.exception))
+        # a one-dimensional model fitted to a profile stored as a 3D image: the image dimension sets the number of the positions
+        imgProfile = ft.createImgFromFunction(ft.createImg([81, 1, 1], spacing=[0.5, 1.0, 1.0], origin=[-20.0, 0.0, 0.0], dtype="float64"), lambda x, y, z: _gauss1D(x, 7.0, 1.5, 2.5))
+        with self.assertRaises(ValueError) as error:
+            ft.fit(_gauss1D, imgProfile, params=self.params)
+        self.assertIn("The first 3 argument(s) ['x', 'amplitude', 'center'] of the model function are taken as the positions, because the data is a 3D image", str(error.exception))
+        self.assertIn("its parameters are ['sigma']", str(error.exception))
+        with self.assertRaises(ValueError) as error:
+            ft.fit(_gauss1D, imgProfile)
+        self.assertIn("The start value of the parameter 'sigma' is missing.", str(error.exception))
+        self.assertIn("because the data is a 3D image", str(error.exception))
+        with self.assertRaises(ValueError) as error:
+            ft.fit(lambda x, a: a * x, imgProfile, params={"a": 1})
+        self.assertIn("must have 3 position argument(s), because the data is a 3D image, followed by at least one parameter but it has only 2 argument(s): ['x', 'a']", str(error.exception))
 
     def test_fit_model_constant(self):
         # a model can return a single number for all the points
@@ -1603,17 +1647,17 @@ class test_fit_lmfit(unittest.TestCase):
 
     def test_fit_lmfit_gauss1D(self):
         pos = np.linspace(-20, 20, 81)
-        vec = gauss1D(pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, pos.size)
-        result = ft.fit(gauss1D, vec, pos, params={"amplitude": 5, "center": 0, "sigma": 4})
-        resultLmfit = lmfit.Model(gauss1D).fit(data=vec, x=pos, amplitude=5, center=0, sigma=4)
+        vec = _gauss1D(pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, pos.size)
+        result = ft.fit(_gauss1D, vec, pos, params={"amplitude": 5, "center": 0, "sigma": 4})
+        resultLmfit = lmfit.Model(_gauss1D).fit(data=vec, x=pos, amplitude=5, center=0, sigma=4)
         self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-6, rtolStderr=1E-4)
 
     def test_fit_lmfit_gauss1D_fixed_weights(self):
         pos = np.linspace(-20, 20, 81)
-        vec = gauss1D(pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, pos.size)
+        vec = _gauss1D(pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, pos.size)
         error = np.random.default_rng(1).uniform(0.05, 0.2, pos.size)
-        result = ft.fit(gauss1D, vec, pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4}, dataError=error)
-        modelLmfit = lmfit.Model(gauss1D)
+        result = ft.fit(_gauss1D, vec, pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4}, dataError=error)
+        modelLmfit = lmfit.Model(_gauss1D)
         modelLmfit.set_param_hint("center", vary=False)
         resultLmfit = modelLmfit.fit(data=vec, x=pos, amplitude=5, center=0, sigma=4, weights=1 / error)
         self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-6, rtolStderr=1E-4)
@@ -1622,10 +1666,10 @@ class test_fit_lmfit(unittest.TestCase):
         # rotated 2D Gaussian with limits, as in fitSpotImg, fitted to the voxels above a cut
         imgSpot = _createSpotImg(noise=0.2)
         params = {name: ft.fitParam(value, min=0 if name == "amplitude" else (1E-6 if "sigma" in name else -np.inf)) for name, value in spotStart.items()}
-        result = ft.fit(gauss2D, imgSpot, params=params, dataRange=(5, None))
+        result = ft.fit(_gauss2D, imgSpot, params=params, dataRange=(5, None))
         arr = sitk.GetArrayFromImage(imgSpot)
         X, Y = ft.getVoxelCentresGrid(imgSpot)
-        modelLmfit = lmfit.Model(gauss2D, independent_vars=["x", "y"])
+        modelLmfit = lmfit.Model(_gauss2D, independent_vars=["x", "y"])
         paramsLmfit = modelLmfit.make_params(**spotStart)
         paramsLmfit["amplitude"].set(min=0)
         paramsLmfit["sigmaX"].set(min=1E-6)
@@ -1640,3 +1684,7 @@ class test_fit_lmfit(unittest.TestCase):
         result = ft.fit(lambda pos, a, b, c: a + b * pos + c * pos**2, beamSize**2, pos, params={"a": 1.0, "b": 1.0, "c": ft.fitParam(1.0, min=0)})
         resultLmfit = ft.fitSigmaSquaredModel(pos, beamSize)
         self._assertEqualLmfit(result, resultLmfit, rtolValues=1E-5, rtolStderr=1E-3)
+
+
+if __name__ == '__main__':
+    unittest.main()

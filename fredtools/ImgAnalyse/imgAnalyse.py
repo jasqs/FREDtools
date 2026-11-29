@@ -497,9 +497,9 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
     of an image defined as a SimpleITK image object, as one array for each
     physical coordinate (x, y, z, ...). Each array has the numpy shape of the
     image, so that it can be used directly together with the array of the image
-    values given by `arr` or by the SimpleITK `GetArrayFromImage` function,
-    for instance to calculate a function of the positions for each voxel or
-    to select the positions of the voxels with a mask. It is assumed that the
+    values given by the SimpleITK `GetArrayFromImage` function, for instance
+    to calculate a function of the positions for each voxel or to select
+    the positions of the voxels with a mask. It is assumed that the
     coordinate system is in [mm].
 
     Parameters
@@ -529,7 +529,7 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
     getVoxelCentres : get voxel centres in each direction.
     getVoxelPhysicalPoints : get physical positions of voxels as a list of points.
     createImgFromFunction : create an image from a function of the voxel centres.
-    arr : get the array of the image values.
+    arr : get the array of the image values without the axes of a single voxel.
 
     Notes
     -----
@@ -544,6 +544,10 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
     The arrays are then views repeating a single row of values (see `numpy.broadcast_to`),
     which need almost no memory. For a rotated image, each array needs 8 bytes per voxel.
     The arrays cannot be modified. Use `numpy.array` to get a copy that can be modified.
+
+    The arrays have the shape of the array given by the SimpleITK `GetArrayFromImage` function.
+    The function `arr` gives the array of the image values without the axes of a single voxel,
+    therefore, for an image describing a slice or a profile, its shape is different.
 
     Examples
     --------
@@ -569,7 +573,7 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
     array([10., 12., 14.])
     >>> Y[distance < 4]
     array([105., 105., 105.])
-    >>> values = fredtools.arr(img)[distance < 4]
+    >>> values = SimpleITK.GetArrayFromImage(img)[distance < 4]
     """
     import numpy as np
     import fredtools as ft

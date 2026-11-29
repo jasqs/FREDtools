@@ -129,3 +129,7 @@ class test_raiseLogged(unittest.TestCase):
         with self.assertLogs("fredtools.Miscellaneous.fitModels", level="ERROR") as logs, self.assertRaises(ValueError):
             ft.modelPolynomial(-1)
         self.assertEqual((logs.records[0].name, logs.records[0].funcName), ("fredtools.Miscellaneous.fitModels", "modelPolynomial"))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -58,7 +58,7 @@ General purpose fitting of a model function to data with the least squares metho
 
 .. autoclass:: fredtools.fitParam
 
-.. autoclass:: fredtools.fitResult
+.. autoclass:: fredtools.fitResult()
     :members:
 
 Built-in models
