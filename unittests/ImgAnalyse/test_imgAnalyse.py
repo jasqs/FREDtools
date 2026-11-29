@@ -464,6 +464,11 @@ class test_getVoxelCentresGrid(unittest.TestCase):
         points = ft.getVoxelPhysicalPoints(img)
         return [points[:, axis].reshape(img.GetSize()[::-1]) for axis in range(img.GetDimension())]
 
+    def _assertPositionsAlmostEqual(self, positions, positionsExpected):
+        """Compare positions with positions calculated by SimpleITK. They are calculated with the same formula, but the result of SimpleITK
+        can differ in the last digit, depending on the platform (e.g. on Apple Silicon a multiplication and an addition are rounded once)."""
+        np.testing.assert_allclose(positions, positionsExpected, rtol=0, atol=1E-12)
+
     def test_getVoxelCentresGrid_values_2D(self):
         X, Y = ft.getVoxelCentresGrid(self.img2D, displayInfo=True)
         self.assertTrue(np.array_equal(X, [[10.0, 12.0, 14.0, 16.0]] * 3))
@@ -480,21 +485,34 @@ class test_getVoxelCentresGrid(unittest.TestCase):
                     self.assertEqual(voxelCentresAxis.shape, img.GetSize()[::-1])
                     self.assertEqual(voxelCentresAxis.dtype, np.float64)
 
+    def test_getVoxelCentresGrid_formula(self):
+        # exactly the positions of the formula origin + direction * spacing * index, summed in the order of the index axes
+        for imgName, img in {**self.imgsAll, "4D": self.img4D}.items():
+            with self.subTest(img=imgName):
+                dim = img.GetDimension()
+                indexToPhysicalPoint = np.array(img.GetDirection()).reshape(dim, dim) * np.array(img.GetSpacing())
+                voxelIndices = np.indices(img.GetSize()[::-1], dtype=np.float64)[::-1]
+                for axis, voxelCentresAxis in enumerate(ft.getVoxelCentresGrid(img)):
+                    expectedAxis = img.GetOrigin()[axis]
+                    for indexAxis in range(dim):
+                        expectedAxis = expectedAxis + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
+                    self.assertTrue(np.array_equal(voxelCentresAxis, expectedAxis))
+
     def test_getVoxelCentresGrid_equal_getVoxelPhysicalPoints(self):
-        # exactly the same positions (no tolerance), also for the rotated images
+        # the same positions, also for the rotated images
         for imgName, img in self.imgsAll.items():
             with self.subTest(img=imgName):
                 voxelCentres = ft.getVoxelCentresGrid(img)
                 for voxelCentresAxis, expectedAxis in zip(voxelCentres, self._voxelPhysicalPointsGrid(img)):
-                    self.assertTrue(np.array_equal(voxelCentresAxis, expectedAxis))
+                    self._assertPositionsAlmostEqual(voxelCentresAxis, expectedAxis)
 
     def test_getVoxelCentresGrid_equal_TransformIndexToPhysicalPoint(self):
         for imgName, img in {**self.imgsAll, "4D": self.img4D}.items():
             with self.subTest(img=imgName):
                 voxelCentres = ft.getVoxelCentresGrid(img)
                 for index in np.ndindex(*img.GetSize()):
-                    point = tuple(float(voxelCentresAxis[index[::-1]]) for voxelCentresAxis in voxelCentres)
-                    self.assertEqual(point, img.TransformIndexToPhysicalPoint([int(i) for i in index]))
+                    point = [float(voxelCentresAxis[index[::-1]]) for voxelCentresAxis in voxelCentres]
+                    self._assertPositionsAlmostEqual(point, img.TransformIndexToPhysicalPoint([int(i) for i in index]))
 
     def test_getVoxelCentresGrid_equal_getVoxelCentres(self):
         # for the images which are not rotated, each coordinate changes only along its axis
@@ -503,7 +521,7 @@ class test_getVoxelCentresGrid(unittest.TestCase):
                 voxelCentres = ft.getVoxelCentresGrid(img)
                 expectedGrid = np.meshgrid(*ft.getVoxelCentres(img)[::-1], indexing="ij")[::-1]
                 for voxelCentresAxis, expectedAxis in zip(voxelCentres, expectedGrid):
-                    self.assertTrue(np.array_equal(voxelCentresAxis, expectedAxis))
+                    self._assertPositionsAlmostEqual(voxelCentresAxis, expectedAxis)
 
     def test_getVoxelCentresGrid_readonly(self):
         for imgName, img in self.imgsAll.items():
@@ -538,7 +556,7 @@ class test_getVoxelCentresGrid(unittest.TestCase):
                 voxelCentres = ft.getVoxelCentresGrid(img)
                 for voxelCentresAxis, expectedAxis in zip(voxelCentres, self._voxelPhysicalPointsGrid(img)):
                     self.assertEqual(voxelCentresAxis.shape, tuple(size[::-1]))
-                    self.assertTrue(np.array_equal(voxelCentresAxis, expectedAxis))
+                    self._assertPositionsAlmostEqual(voxelCentresAxis, expectedAxis)
 
     def test_getVoxelCentresGrid_pixel_types(self):
         # only the frame of reference of the image is used
@@ -561,7 +579,7 @@ class test_getVoxelCentresGrid(unittest.TestCase):
                 self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgValues), 3 * X - 2 * Y + Z))
                 for index in [(0, 0, 0), (6, 0, 0), (0, 5, 0), (0, 0, 4), (3, 2, 1)]:
                     x, y, z = imgValues.TransformIndexToPhysicalPoint(index)
-                    self.assertEqual(imgValues[index], 3 * x - 2 * y + z)
+                    self.assertAlmostEqual(imgValues[index], 3 * x - 2 * y + z, delta=1E-11)
 
     def test_getVoxelCentresGrid_mask(self):
         # positions of the voxels inside a mask
@@ -571,7 +589,9 @@ class test_getVoxelCentresGrid(unittest.TestCase):
                 mask = sitk.GetArrayFromImage(imgMask).astype(bool)
                 self.assertTrue(0 < mask.sum() < mask.size)
                 points = np.stack([voxelCentresAxis[mask] for voxelCentresAxis in ft.getVoxelCentresGrid(imgMask)], axis=-1)
-                self.assertTrue(np.array_equal(points, ft.getVoxelPhysicalPoints(imgMask, insideMask=True)))
+                pointsExpected = ft.getVoxelPhysicalPoints(imgMask, insideMask=True)
+                self.assertEqual(points.shape, pointsExpected.shape)
+                self._assertPositionsAlmostEqual(points, pointsExpected)
 
     def test_getVoxelCentresGrid_invalid_img(self):
         with self.assertRaises(TypeError):
