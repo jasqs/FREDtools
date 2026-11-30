@@ -4,6 +4,7 @@ Image Reading and Writing
 A collection of useful functions for reading and writing images, implemented in the ``fredtools.ImgIO`` subpackage. The supported image types are:
 
 *   MetaImage format in double (\*.mhd+\*.raw) or single files (only \*.mhd),
+*   NRRD format in single files (\*.nrrd) or in a header with a separate data file (\*.nhdr+\*.raw),
 *   Dicom format (reading only) for 3D/2D images (e.g. dose distribution), Structures (i.e. RS\*.dcm), Proton treatment plans (i.e. RN\*.dcm or RP\*.dcm) and CT images,
 *   Influence matrices produced by the FRED Monte Carlo,
 *   OmniPro measurement files.
@@ -18,6 +19,13 @@ MetaImage files (\*.mhd, \*.mha)
 .. autofunction:: fredtools.convertMHDtoSingleFile
 
 .. autofunction:: fredtools.convertMHDtoDoubleFiles
+
+NRRD files (\*.nrrd, \*.nhdr)
+------------------------------------------------
+
+.. autofunction:: fredtools.readNRRD
+
+.. autofunction:: fredtools.writeNRRD
 
 DICOM files (\*.dcm, \*.dicom)
 ------------------------------------------------
