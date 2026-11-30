@@ -50,7 +50,7 @@ class test_isInmFRED(unittest.TestCase):
         with self.assertLogs(ft.ImgIO.inm_io._logger, level="ERROR") as logs, self.assertRaises(FileNotFoundError) as raised:
             ft.ImgIO.inm_io._isInmFRED(filePath, raiseError=True)
         self.assertEqual([record.getMessage() for record in logs.records], [str(raised.exception)])
-        self.assertIn(str(filePath), str(raised.exception))
+        self.assertEqual(Path(raised.exception.filename), filePath)
 
 
 class test_getInmFREDInfo(unittest.TestCase):
