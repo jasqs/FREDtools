@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -55,13 +56,13 @@ def setFieldsFolderStruct(folderPath: PathLike, RNfileName: PathLike, folderName
 
     # check if folderPath exists
     if not os.path.exists(folderPath):
-        raise FileNotFoundError(f"The folder {folderPath} does not exist.")
+        raiseLogged(FileNotFoundError(f"The folder {folderPath} does not exist."))
 
     simFolder = os.path.join(folderPath, folderName)
 
     # check if simulation folder exists
     if os.path.exists(simFolder) and not overwrite:
-        raise FileExistsError(f"The simulation folder {simFolder} already exists.")
+        raiseLogged(FileExistsError(f"The simulation folder {simFolder} already exists."))
 
     # remove simulation folder if exists and overwrite=True
     if os.path.exists(simFolder) and overwrite:
@@ -141,9 +142,7 @@ def readFREDStat(fileName: PathLike, displayInfo: bool = False) -> DottedDict:
 
     # check if file exists
     if not os.path.isfile(fileName):
-        error = FileNotFoundError(f"The file {fileName} does not exist.")
-        _logger.error(error)
-        raise error
+        raiseLogged(FileNotFoundError(f"The file {fileName} does not exist."))
 
     simInfo = DottedDict({"fredVersion": "NaN",
                           "fredVersionDate": "NaN",
@@ -257,7 +256,7 @@ def getFREDVersions() -> List[str]:
     stdout, stderr = runFredProc.communicate()
     runFredProc.wait()
     if (stderr and "error" in stderr.lower()) or "error" in stdout.lower():
-        raise RuntimeError(stderr if stderr else stdout)
+        raiseLogged(RuntimeError(stderr if stderr else stdout))
     return [x.strip() for x in stdout.split("\n") if re.findall(r"\d.\d+.\d+", x)]
 
 
@@ -291,9 +290,7 @@ def checkFREDVersion(version: str) -> bool:
     import fredtools as ft
 
     if not isinstance(version, str):
-        error = ValueError(f"The version must be a string for instance '3.71.0' or 'devel'")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The version must be a string for instance '3.71.0' or 'devel'"))
     fredVersions = ft.getFREDVersions()
 
     return any([version in fredVersion for fredVersion in fredVersions])
@@ -331,9 +328,7 @@ def getFREDVersion(version: str = "") -> str:
     import fredtools as ft
 
     if version and not ft.checkFREDVersion(version):
-        error = ValueError(f"No FRED v. {version} installed on the machine.\nAvailable FRED versions:\n" + "\n".join(ft.getFREDVersions()))
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"No FRED v. {version} installed on the machine.\nAvailable FRED versions:\n" + "\n".join(ft.getFREDVersions())))
 
     if version:
         FREDrunCommand = ["fred", f"-usevers {version}", "-v"]
@@ -343,7 +338,7 @@ def getFREDVersion(version: str = "") -> str:
     stdout, stderr = runFredProc.communicate()
     runFredProc.wait()
     if (stderr and "error" in stderr.lower()) or "error" in stdout.lower():
-        raise RuntimeError(stderr if stderr else stdout)
+        raiseLogged(RuntimeError(stderr if stderr else stdout))
 
     return stdout.split("\n")[0]
 
@@ -391,14 +386,14 @@ def runFRED(fileName: PathLike, version: str = "", params: Iterable[str] = [], d
 
     # check if the version is available
     if version and not ft.checkFREDVersion(version):
-        raise ValueError(f"No FRED v. {version} installed on the machine.\nAvailable FRED versions:\n" + "\n".join(ft.getFREDVersions()))
+        raiseLogged(ValueError(f"No FRED v. {version} installed on the machine.\nAvailable FRED versions:\n" + "\n".join(ft.getFREDVersions())))
 
     # get full fred version name
     fredVersName = ft.getFREDVersion(version).replace("fred", "FRED")
 
     # check if the fred.inp exists
     if not os.path.exists(fileName):
-        raise ValueError(f"The file '{fileName}' does not exist.")
+        raiseLogged(ValueError(f"The file '{fileName}' does not exist."))
 
     # get absolute folder name sim. file name
     fileName = os.path.abspath(fileName)

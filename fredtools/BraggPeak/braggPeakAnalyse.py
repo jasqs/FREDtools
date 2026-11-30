@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -60,17 +61,11 @@ class braggPeak:
 
         # check if pos and vec are both iterable, are vectors and have the same length
         if not isinstance(pos, Iterable) or not isinstance(vec, Iterable):
-            error = TypeError(f"The input `pos` and `vec` must be both iterable.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"The input `pos` and `vec` must be both iterable."))
         if not np.array(pos).ndim == 1 and np.array(vec).ndim == 1:
-            error = TypeError(f"The input `pos` and `vec` must be both one-dimensional vectors.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"The input `pos` and `vec` must be both one-dimensional vectors."))
         if len(list(pos)) != len(list(vec)):
-            error = TypeError(f"The input `pos` and `vec` must be of the same length.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"The input `pos` and `vec` must be of the same length."))
 
         self.__bp = [np.array(pos), np.array(vec)]
 
@@ -81,9 +76,7 @@ class braggPeak:
         elif isinstance(kwargs["interpolation"], str) and kwargs["interpolation"] in ["linear", "spline", "nearest"]:
             self.__interpolation = cast(Literal["linear", "spline", "nearest"], kwargs["interpolation"])
         else:
-            error = ValueError(f"Interpolation type '{kwargs['interpolation']}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpolation type '{kwargs['interpolation']}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported."))
 
         if "splineOrder" not in kwargs:
             self.__splineOrder = 3
@@ -91,9 +84,7 @@ class braggPeak:
         elif isinstance(kwargs["splineOrder"], int) and kwargs["splineOrder"] >= 1 and kwargs["splineOrder"] <= 5:
             self.__splineOrder = kwargs["splineOrder"]
         else:
-            error = ValueError(f"Spline order must be in range 1-5.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Spline order must be in range 1-5."))
 
         self.accuracy = accuracy
         self.bortCut = bortCut
@@ -138,9 +129,7 @@ class braggPeak:
 
         # validate argument
         if not isinstance(offset, Numeric):
-            error = ValueError(f"The value {offset} is not correct. It must be a scalar.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The value {offset} is not correct. It must be a scalar."))
 
         self.__offset = offset
         self.__reset__()
@@ -161,9 +150,7 @@ class braggPeak:
         # validate argument
         interp = interpolation.lower()
         if interp not in ["linear", "spline", "nearest"]:
-            error = ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported."))
 
         self.__interpolation: Literal["linear", "spline", "nearest"] = cast(Literal["linear", "spline", "nearest"], interp)
         self.__reset__()
@@ -183,9 +170,7 @@ class braggPeak:
     def splineOrder(self, splineOrder: Annotated[int, Field(strict=True, ge=1, le=5)]) -> None:
         # validate argument
         if not isinstance(splineOrder, int) or splineOrder > 5 or splineOrder < 1:
-            error = ValueError(f"Spline order must be a scalar in range 1-5.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Spline order must be a scalar in range 1-5."))
         self.__splineOrder = splineOrder
         self.__reset__()
 
@@ -193,13 +178,9 @@ class braggPeak:
         """str or int: Method of the interpolation defined as `kind` in scipy.interpolate.interp1D."""
         # validate argument
         if self.__interpolation not in ["linear", "spline", "nearest"]:
-            error = ValueError(f"Interpolation type '{self.__interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpolation type '{self.__interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported."))
         if self.__splineOrder > 5 or self.__splineOrder < 1:
-            error = ValueError(f"Spline order must be in range 1-5.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Spline order must be in range 1-5."))
 
         return self.__splineOrder if self.__interpolation == "spline" else self.__interpolation
 
@@ -220,9 +201,7 @@ class braggPeak:
 
         # validate argument
         if not isinstance(accuracy, Numeric) or accuracy <= 0:
-            error = ValueError(f"The value {accuracy} is not correct. It must be a positive scalar.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The value {accuracy} is not correct. It must be a positive scalar."))
         self.__accuracy = accuracy
         self.__reset__()
 
@@ -243,9 +222,7 @@ class braggPeak:
 
         # validate argument
         if not isinstance(bortCut, Numeric) or bortCut < 0 or bortCut > 1:
-            error = ValueError(f"The value {bortCut} is not correct. It must be a positive scalar in range 0-1.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The value {bortCut} is not correct. It must be a positive scalar in range 0-1."))
         self.__bortCut = bortCut
         self.__bpBort = None
         self.__bortfeldFit = None
@@ -452,9 +429,7 @@ class braggPeak:
         sideLocal = side.lower()
         # check if side is in proper format and unify it
         if sideLocal not in ["p", "d", "prox", "dist", "proximal", "distal"]:
-            error = ValueError(f"Parameter `side` {side} cannot be recognised. Only the values `proximal` (or `P`) or `distal` (or `D`) are allowed.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Parameter `side` {side} cannot be recognised. Only the values `proximal` (or `P`) or `distal` (or `D`) are allowed."))
         if sideLocal in ["p", "prox", "proximal"]:
             sideLocal = "proximal"
         elif sideLocal in ["d", "dist", "distal"]:
@@ -663,9 +638,7 @@ class braggPeak:
             Width of the distal fall-off at signal level.
         """
         if doseUp < doseLow:
-            error = ValueError(f"The parameter doseUp must be higher than doseLow.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The parameter doseUp must be higher than doseLow."))
         Rup = self.__getR__(bp, doseUp, side="distal", doseFraction=doseFraction)
         Rdown = self.__getR__(bp, doseLow, side="distal", doseFraction=doseFraction)
         return Rdown - Rup

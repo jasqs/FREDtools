@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -46,15 +47,11 @@ def inmSumVec(inmSparse: SparseMatrixCSR, weights: Iterable[Numeric], displayInf
         import numpy as np
         xp = np
     if inmSparse.shape is None:
-        error = ValueError("The influence matrix must be a sparse matrix.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The influence matrix must be a sparse matrix."))
 
     weightsArray = xp.asarray(weights)
     if inmSparse.shape[0] != weightsArray.shape[0]:
-        error = ValueError("Number of weights must be equal to the number of pencil beams in the influence matrix.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("Number of weights must be equal to the number of pencil beams in the influence matrix."))
 
     # sum up the influence matrix
     vecSum = xp.asarray(inmSparse.T.dot(weightsArray))

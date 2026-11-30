@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -106,9 +107,7 @@ def getInmFREDInfo(fileName: PathLike, displayInfo: bool = False) -> DataFrame:
         case 3.0 | 3.1:
             inmInfo = _getInmFREDInfoVersion3(fileName)
         case _:
-            error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     if displayInfo:
         with open(fileName, "rb") as file_h:
@@ -118,9 +117,7 @@ def getInmFREDInfo(fileName: PathLike, displayInfo: bool = False) -> DataFrame:
                 case 2.1 | 3.1:
                     [_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, componentNo, _] = struct.unpack("<4i6f9f2i", file_h.read(84))
                 case _:
-                    error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-                    _logger.error(error)
-                    raise error
+                    raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
         strLog = [f"Inm file version: {InmFREDVersion}",
                   f"Number of PBs: {inmInfo.PBID.size}",
@@ -150,9 +147,7 @@ def _getInmFREDInfoVersion2(fileName: PathLike) -> DataFrame:
                 headerSize = 84
                 [_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, componentNo, pencilBeamNo] = struct.unpack("<4i6f9f2i", file_h.read(headerSize))
             case _:
-                error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-                _logger.error(error)
-                raise error
+                raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     with open(fileName, "rb") as file_h:
         file_h.seek(headerSize, 1)  # skip header
@@ -172,9 +167,7 @@ def _getInmFREDInfoVersion2(fileName: PathLike) -> DataFrame:
 
                 file_h.seek(voxelsNo * 4 * (componentNo+1), 1)  # jump to the next PB
         except:
-            error = TypeError('Could not parse the whole structure of the influence matrix.')
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError('Could not parse the whole structure of the influence matrix.'))
 
     inmInfo = pd.DataFrame({"FID": FIDs, "PBID": PBIDs, "voxelsNo": voxelsNos})
     inmInfo = inmInfo.astype({"FID": "uint32", "PBID": "uint32", "voxelsNo": "uint32"})
@@ -200,9 +193,7 @@ def _getInmFREDInfoVersion3(fileName: PathLike) -> DataFrame:
                 headerSize = 84
                 [_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, componentNo, pencilBeamNo] = struct.unpack("<4i6f9f2i", file_h.read(headerSize))
             case _:
-                error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-                _logger.error(error)
-                raise error
+                raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     with open(fileName, "rb") as file_h:
         file_h.seek(headerSize, 1)  # skip header
@@ -301,9 +292,7 @@ def getInmFREDBaseImg(fileName: PathLike, dtype: DTypeLike = float, displayInfo:
                 imgBase.SetDirection(directionMatrix.flatten())
 
             case _:
-                error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-                _logger.error(error)
-                raise error
+                raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     if displayInfo:
         strLog = [f"Inm file version: {InmFREDVersion}",
@@ -371,16 +360,12 @@ def getInmFREDSparse(fileName: PathLike, points: Iterable[PointLike], interprete
             xp = np
             xsparse = sparse
         case _:
-            error = ValueError(f"Interpreter '{interpreter}' is not supported. Use 'numpy' for CPU or 'cupy' for GPU implementation.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpreter '{interpreter}' is not supported. Use 'numpy' for CPU or 'cupy' for GPU implementation."))
 
     # validate points
     points = np.asarray(points)
     if points.ndim != 2 or points.shape[1] != 3:
-        error = TypeError("Parameter 'points' must be an N-element iterable of 3 elements iterables.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError("Parameter 'points' must be an N-element iterable of 3 elements iterables."))
     pointsNo = points.shape[0]
 
     # create an empty basic image with FoR defined in Inm
@@ -406,9 +391,7 @@ def getInmFREDSparse(fileName: PathLike, points: Iterable[PointLike], interprete
         case 3.0 | 3.1:
             listInmSparse = _getInmFREDSparseVersion3(fileName, indices, inmInfo, imgBase, interpreter=interpreter)
         case _:
-            error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     if displayInfo:
         strLog = [f"Number of points: {pointsNo}",
@@ -439,9 +422,7 @@ def _getInmFREDSparseVersion2(fileName: PathLike, indices: ArrayLike, inmInfo: D
                 headerSize = 84
                 [_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, componentNo, pencilBeamNo] = struct.unpack("<4i6f9f2i", file_h.read(headerSize))
             case _:
-                error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-                _logger.error(error)
-                raise error
+                raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     with open(fileName, "rb") as file_h:
         file_h.seek(headerSize, 1)  # skip header
@@ -491,9 +472,7 @@ def _getInmFREDSparseVersion3(fileName: PathLike, indices: ArrayLike, inmInfo: D
             xp = np
             xsparse = sparse
         case _:
-            error = ValueError(f"Interpreter '{interpreter}' is not supported. Use 'numpy' for CPU or 'cupy' for GPU implementation.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpreter '{interpreter}' is not supported. Use 'numpy' for CPU or 'cupy' for GPU implementation."))
 
     InmFREDVersion = getInmFREDVersion(fileName)
 
@@ -510,9 +489,7 @@ def _getInmFREDSparseVersion3(fileName: PathLike, indices: ArrayLike, inmInfo: D
                 file_h.seek(3 * pencilBeamNo * 4, 1)  # skip PB mapping
                 componentsDataSize = np.frombuffer(file_h.read(4 * componentNo), dtype="uint32", count=componentNo)
             case _:
-                error = NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported.")
-                _logger.error(error)
-                raise error
+                raiseLogged(NotImplementedError(f"Version {InmFREDVersion} of the Inm file is not supported."))
 
     size = np.prod(imgBase.GetSize())
 
@@ -537,9 +514,7 @@ def _getInmFREDSparseVersion3(fileName: PathLike, indices: ArrayLike, inmInfo: D
             elif interpreter == "cupy":
                 inmPointSparse = xsparse.csr_matrix((voxelData, (pbIdx, voxelIdx)), shape=(pencilBeamNo, size))
             else:
-                error = NotImplementedError(f"Interpreter '{interpreter}' is not supported.")
-                _logger.error(error)
-                raise error
+                raiseLogged(NotImplementedError(f"Interpreter '{interpreter}' is not supported."))
 
             listInmSparse.append(inmPointSparse)
 

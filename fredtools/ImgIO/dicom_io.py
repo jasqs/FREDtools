@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -44,15 +45,11 @@ def getDicomTypeName(dicomVar: PathLike | DicomDataset) -> str:
 
     # check if the tags are dicom dataset
     if not isinstance(dicomVar, dicom.Dataset):
-        error = TypeError(f"The tags is not an instance of dicom.dataset.FileDataset.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The tags is not an instance of dicom.dataset.FileDataset."))
 
     # check if SOPClassUID exists in the tags
     if not "SOPClassUID" in dicomVar:
-        error = ValueError(f"Cannot find tag 'SOPClassUID' in the dicom tags.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Cannot find tag 'SOPClassUID' in the dicom tags."))
 
     return dicomVar.SOPClassUID.name
 
@@ -64,9 +61,7 @@ def _isDicomCT(dicomVar: PathLike | DicomDataset, raiseError: bool = False) -> b
     instanceBool = "CT Image Storage" in dicomTypeName
 
     if raiseError and not instanceBool:
-        error = TypeError(f"The dicom is not a CT type but has SOP class UID name '{dicomTypeName}'.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not a CT type but has SOP class UID name '{dicomTypeName}'."))
 
     return instanceBool
 
@@ -78,9 +73,7 @@ def _isDicomRS(dicomVar: PathLike | DicomDataset, raiseError: bool = False) -> b
     instanceBool = "Structure Set Storage" in dicomTypeName
 
     if raiseError and not instanceBool:
-        error = TypeError(f"The dicom is not a RS type but has SOP class UID name '{dicomTypeName}'.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not a RS type but has SOP class UID name '{dicomTypeName}'."))
 
     return instanceBool
 
@@ -92,9 +85,7 @@ def _isDicomRN(dicomVar: PathLike | DicomDataset, raiseError: bool = False) -> b
     instanceBool = "Plan Storage" in dicomTypeName  # ("RT Plan Storage" or "RT Ion Plan Storage")
 
     if raiseError and not instanceBool:
-        error = TypeError(f"The dicom is not a RN type but has SOP class UID name '{dicomTypeName}'.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not a RN type but has SOP class UID name '{dicomTypeName}'."))
 
     return instanceBool
 
@@ -106,9 +97,7 @@ def _isDicomRD(dicomVar: PathLike | DicomDataset, raiseError: bool = False) -> b
     instanceBool = "Dose Storage" in dicomTypeName
 
     if raiseError and not instanceBool:
-        error = TypeError(f"The dicom is not a RD type but has SOP class UID name '{dicomTypeName}'.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not a RD type but has SOP class UID name '{dicomTypeName}'."))
 
     return instanceBool
 
@@ -120,9 +109,7 @@ def _isDicomPET(dicomVar: PathLike | DicomDataset, raiseError: bool = False) -> 
     instanceBool = "Positron Emission Tomography Image Storage" in dicomTypeName
 
     if raiseError and not instanceBool:
-        error = TypeError(f"The dicom is not a PET type but has SOP class UID name '{dicomTypeName}'.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not a PET type but has SOP class UID name '{dicomTypeName}'."))
 
     return instanceBool
 
@@ -140,30 +127,22 @@ def _getRNBeamSequence(dicomVar: PathLike | DicomDataset) -> DataElement:
 
     # check if the tags are dicom dataset
     if not isinstance(dicomVar, dicom.Dataset):
-        error = TypeError(f"The tags is not an instance of dicom.dataset.FileDataset.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The tags is not an instance of dicom.dataset.FileDataset."))
 
     # get name of the SOP Class UID
     dicomTypeName = getDicomTypeName(dicomVar)
     if dicomTypeName == "RT Ion Plan Storage":
         if not "IonBeamSequence" in dicomVar:
-            error = ValueError(f"Can not find 'IonBeamSequence' in the dicom.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Can not find 'IonBeamSequence' in the dicom."))
         else:
             return dicomVar["IonBeamSequence"]
     elif dicomTypeName == "RT Plan Storage":
         if not "BeamSequence" in dicomVar:
-            error = ValueError(f"Can not find 'BeamSequence' in the dicom.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Can not find 'BeamSequence' in the dicom."))
         else:
             return dicomVar["BeamSequence"]
     else:
-        error = TypeError(f"Cannot recognise the dicom as 'RT Plan Storage' nor 'RT Ion Plan Storage'.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"Cannot recognise the dicom as 'RT Plan Storage' nor 'RT Ion Plan Storage'."))
 
 
 def sortDicoms(searchFolder: PathLike, recursive: bool = False, displayInfo: bool = False) -> DottedDict:
@@ -247,18 +226,14 @@ def _getIonBeamDatasetForFieldNumber(fileName: PathLike, beamNumber: int) -> Dic
 
     # check if the beamNumber is an integer scalar
     if not isinstance(beamNumber, int):
-        error = TypeError(f"The value of 'beamNumber' must be an integer.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The value of 'beamNumber' must be an integer."))
 
     # read dicom
     dicomTags = dicom.dcmread(fileName)
 
     # get beam sequence (BeamSequence or IonBeamSequence)
     if not "IonBeamSequence" in dicomTags:
-        error = ValueError(f"Can not find 'IonBeamSequence' in the dicom.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Can not find 'IonBeamSequence' in the dicom."))
 
     for IonBeamDataset in dicomTags.IonBeamSequence:
         if int(IonBeamDataset.BeamNumber) == int(beamNumber):
@@ -296,22 +271,18 @@ def _getReferencedBeamDatasetForFieldNumber(fileName: PathLike, beamNumber: int)
 
     # check if the beamNumber is an integer scalar
     if not np.isscalar(beamNumber) or not isinstance(beamNumber, int):
-        raise TypeError(f"The value of 'beamNumber' must be a scalar integer.")
+        raiseLogged(TypeError(f"The value of 'beamNumber' must be a scalar integer."))
 
     # read dicom
     dicomTags = dicom.dcmread(fileName)
 
     # check if FractionGroupSequence exists
     if not "FractionGroupSequence" in dicomTags:
-        error = ValueError(f"Can not find 'FractionGroupSequence' in the dicom.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Can not find 'FractionGroupSequence' in the dicom."))
 
     # check if ReferencedBeamSequence exists
     if not "ReferencedBeamSequence" in dicomTags.FractionGroupSequence[0]:
-        error = ValueError(f"Can not find 'ReferencedBeamSequence' in the dicom.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Can not find 'ReferencedBeamSequence' in the dicom."))
 
     for ReferencedBeamDataset in dicomTags.FractionGroupSequence[0].ReferencedBeamSequence:
         if int(ReferencedBeamDataset.ReferencedBeamNumber) == int(beamNumber):
@@ -379,9 +350,7 @@ def getRNMachineName(fileName: PathLike, displayInfo: bool = False) -> str:
 
     # check if all values are the same
     if not len(set(treatmentMachineName)) == 1:
-        error = ValueError(f"Not all 'TreatmentMachineName' tags in 'IonBeamSequence' are the same but are: {treatmentMachineName}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Not all 'TreatmentMachineName' tags in 'IonBeamSequence' are the same but are: {treatmentMachineName}."))
 
     if displayInfo:
         _logger.info("Machine name: '{:s}'".format(treatmentMachineName[0]))
@@ -448,9 +417,7 @@ def getRNIsocenter(fileName: PathLike, displayInfo: bool = False) -> tuple:
 
     # check if any value was found
     if isocenterPosition.shape[0] == 0:
-        error = ValueError(f"Could not find any isocenter position. There is no 'IsocenterPosition' tag in 'IonControlPointSequence[0]' of 'beamDataset' or the Treatment Delivery Type is not 'TREATMENT' for any field.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Could not find any isocenter position. There is no 'IsocenterPosition' tag in 'IonControlPointSequence[0]' of 'beamDataset' or the Treatment Delivery Type is not 'TREATMENT' for any field."))
 
     # check if all values are the same
     if not isocenterPosition.shape[0] == 1:
@@ -525,9 +492,7 @@ def getRNSpots(fileName: PathLike, displayInfo: bool = False) -> DataFrame:
 
     # check if dicom is "RT Ion Plan Storage"
     if not "RT Ion Plan Storage" == getDicomTypeName(fileName):
-        error = TypeError(f"The dicom is not of 'RT Ion Plan Storage' type but SOP class UID name is '{getDicomTypeName(fileName)}'")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not of 'RT Ion Plan Storage' type but SOP class UID name is '{getDicomTypeName(fileName)}'"))
 
     # read dicom
     dicomTags = dicom.dcmread(fileName)
@@ -697,9 +662,7 @@ def getRNFields(fileName: PathLike, raiseWarning=True, displayInfo: bool = False
 
     # check if dicom is "RT Ion Plan Storage"
     if not "RT Ion Plan Storage" == getDicomTypeName(fileName):
-        error = TypeError(f"The dicom is not of 'RT Ion Plan Storage' type but SOP class UID name is '{getDicomTypeName(fileName)}'")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The dicom is not of 'RT Ion Plan Storage' type but SOP class UID name is '{getDicomTypeName(fileName)}'"))
 
     # get spots info
     spotsInfo = getRNSpots(fileName)
@@ -956,17 +919,11 @@ def getRSInfo(fileName: PathLike, displayInfo: bool = False) -> DataFrame:
 
     # check if all required sequences are present in the dicom
     if not "StructureSetROISequence" in dicomTags:
-        error = ImportError("No 'StructureSetROISequence' found in the dicom file.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("No 'StructureSetROISequence' found in the dicom file."))
     if not "ROIContourSequence" in dicomTags:
-        error = ImportError("No 'ROIContourSequence' found in the dicom file.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("No 'ROIContourSequence' found in the dicom file."))
     if not "RTROIObservationsSequence" in dicomTags:
-        error = ImportError("No 'RTROIObservationsSequence' found in the dicom file.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("No 'RTROIObservationsSequence' found in the dicom file."))
 
     # fill the ROI info table
     ROITable = pd.DataFrame(columns=["ROIID", "ROIType", "ROIName", "ROIColor", "ROIPhysicalProperty", "ROIPhysicalPropertyValue"])
@@ -1025,9 +982,7 @@ def _getCheckDicomsUIDInfoRows(dicomsInfo: DataFrame, fileNames: Iterable[PathLi
 
     missingFileNames = [str(fileName) for fileName in fileNames if str(fileName) not in infoByFileName]
     if missingFileNames:
-        error = ValueError(f"The given dicoms information does not hold {len(missingFileNames)} of the given dicom files, e.g. {missingFileNames[0]}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The given dicoms information does not hold {len(missingFileNames)} of the given dicom files, e.g. {missingFileNames[0]}."))
 
     return infoByFileName
 
@@ -1102,33 +1057,23 @@ def checkDicomsUID(RNfileName: PathLike, RSfileName: PathLike, CTfileNames: Path
     # validate that single existing RN and RS files are given
     for fileName, dicomType in [(RNfileName, "RN"), (RSfileName, "RS")]:
         if not isinstance(fileName, PathLike) or not str(fileName):
-            error = ValueError(f"A single {dicomType} file name must be provided but the value of '{dicomType}fileName' is '{fileName}'.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"A single {dicomType} file name must be provided but the value of '{dicomType}fileName' is '{fileName}'."))
         if not os.path.isfile(fileName):
-            error = FileNotFoundError(f"The {dicomType} file {fileName} does not exist.")
-            _logger.error(error)
-            raise error
+            raiseLogged(FileNotFoundError(f"The {dicomType} file {fileName} does not exist."))
 
     # normalize CTfileNames to a list (sortDicoms squashes a single-file result to a bare string) and validate
     CTfileNames = [CTfileNames] if isinstance(CTfileNames, PathLike) else list(CTfileNames)
     if len(CTfileNames) == 0:
-        error = ValueError("No CT file names were provided.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("No CT file names were provided."))
     for CTfileName in CTfileNames:
         if not os.path.isfile(CTfileName):
-            error = FileNotFoundError(f"The CT file {CTfileName} does not exist.")
-            _logger.error(error)
-            raise error
+            raiseLogged(FileNotFoundError(f"The CT file {CTfileName} does not exist."))
 
     # normalize RDfileNames to a list (None or empty means no RD checks) and validate
     RDfileNames = [] if RDfileNames is None else [RDfileNames] if isinstance(RDfileNames, PathLike) else list(RDfileNames)
     for RDfileName in RDfileNames:
         if not os.path.isfile(RDfileName):
-            error = FileNotFoundError(f"The RD file {RDfileName} does not exist.")
-            _logger.error(error)
-            raise error
+            raiseLogged(FileNotFoundError(f"The RD file {RDfileName} does not exist."))
 
     # get the identity of every dicom, either from the given index or by reading the dicoms
     infoByFileName = _getCheckDicomsUIDInfoRows(dicomsInfo, [RNfileName, RSfileName] + CTfileNames + RDfileNames) if dicomsInfo is not None else None
@@ -1241,9 +1186,7 @@ def getExternalName(fileName: PathLike, displayInfo: bool = False) -> str:
     externalName = ROIinfo.loc[ROIinfo.ROIType == "EXTERNAL"].ROIName.values
 
     if len(externalName) == 0:
-        error = ValueError(f"No structure of type EXTERNAL is defined in {fileName}")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"No structure of type EXTERNAL is defined in {fileName}"))
     elif len(externalName) > 1:
         _logger.warning(f"More than one structure of type EXTERNAL is defined in {fileName}. The first one was returned.")
 
@@ -1294,18 +1237,14 @@ def getCT(fileNames: Iterable[PathLike], displayInfo: bool = False) -> SITKImage
     import SimpleITK as sitk
 
     if not isinstance(fileNames, Iterable):
-        error = TypeError(f"Parameter 'fileNames' should be an iterable of paths to dicoms.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"Parameter 'fileNames' should be an iterable of paths to dicoms."))
     else:
         fileNames = list(fileNames)
 
     # check if all files are CT type
     for fileName in fileNames:
         if not _isDicomCT(fileName):
-            error = ValueError(f"File {fileName} is not a CT dicom.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"File {fileName} is not a CT dicom."))
 
     # read dicoms' tags
     dicomSeries = []
@@ -1315,30 +1254,22 @@ def getCT(fileNames: Iterable[PathLike], displayInfo: bool = False) -> SITKImage
     # check if all dicoms have Frame of Reference UID tag
     for fileName, dicomSimple in zip(fileNames, dicomSeries):
         if "FrameOfReferenceUID" not in dicomSimple:
-            error = TypeError(f"No 'FrameOfReferenceUID' tag in {fileName}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"No 'FrameOfReferenceUID' tag in {fileName}."))
 
     # check if Frame of Reference UID is the same for all dicoms
     for fileName, dicomSimple in zip(fileNames, dicomSeries):
         if dicomSimple.FrameOfReferenceUID != dicomSeries[0].FrameOfReferenceUID:
-            error = TypeError(f"Frame of Reference UID for dicom {fileName} is different than for {fileNames[0]}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"Frame of Reference UID for dicom {fileName} is different than for {fileNames[0]}."))
 
     # check if all dicoms have Series Instance UID tag
     for fileName, dicomSimple in zip(fileNames, dicomSeries):
         if "SeriesInstanceUID" not in dicomSimple:
-            error = TypeError(f"No 'SeriesInstanceUID' tag in {fileName}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"No 'SeriesInstanceUID' tag in {fileName}."))
 
     # check if Series Instance UID is the same for all dicoms
     for fileName, dicomSimple in zip(fileNames, dicomSeries):
         if dicomSimple.SeriesInstanceUID != dicomSeries[0].SeriesInstanceUID:
-            error = TypeError(f"Series Instance UID for dicom {fileName} is different than for {fileNames[0]}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"Series Instance UID for dicom {fileName} is different than for {fileNames[0]}."))
 
     # check if all dicoms have Slice Location tag
     sliceLocationPresent = []
@@ -1359,9 +1290,7 @@ def getCT(fileNames: Iterable[PathLike], displayInfo: bool = False) -> SITKImage
     # check if slice location spacing is constant
     slicesLocationSpacingTolerance = 4  # decimal points (4 means 0.0001 tolerance)
     if np.unique(np.round(np.diff(np.array(slicesLocationSorted)), decimals=slicesLocationSpacingTolerance)).size != 1:
-        error = ValueError(f"Slice location spacing is not constant with tolerance {10**-slicesLocationSpacingTolerance:.0E}")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Slice location spacing is not constant with tolerance {10**-slicesLocationSpacingTolerance:.0E}"))
 
     # read dicom series
     img = sitk.ReadImage(fileNamesSorted, outputPixelType=sitk.sitkInt16)
@@ -1415,18 +1344,14 @@ def getPET(fileNames: Iterable[PathLike], SUV: bool = True, displayInfo: bool = 
     import SimpleITK as sitk
 
     if not isinstance(fileNames, Iterable):
-        error = TypeError(f"Parameter 'fileNames' should be an iterable of paths to dicoms.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"Parameter 'fileNames' should be an iterable of paths to dicoms."))
     else:
         fileNames = list(fileNames)
 
     # check if all files are PT type
     for fileName in fileNames:
         if not _isDicomPET(fileName):
-            error = ValueError(f"File {fileName} is not a PET dicom.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"File {fileName} is not a PET dicom."))
 
     # read dicoms' tags
     dicomDataset = dicom.dataset.Dataset()  # type: ignore
@@ -1437,30 +1362,22 @@ def getPET(fileNames: Iterable[PathLike], SUV: bool = True, displayInfo: bool = 
     # check if all dicoms have Frame of Reference UID tag
     for fileName, dicomDataset in zip(fileNames, dicomsDataset):
         if "FrameOfReferenceUID" not in dicomDataset:
-            error = TypeError(f"No 'FrameOfReferenceUID' tag in {fileName}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"No 'FrameOfReferenceUID' tag in {fileName}."))
 
     # check if Frame of Reference UID is the same for all dicoms
     for fileName, dicomDataset in zip(fileNames, dicomsDataset):
         if dicomDataset.FrameOfReferenceUID != dicomsDataset[0].FrameOfReferenceUID:
-            error = TypeError(f"Frame of Reference UID for dicom {fileName} is different than for {fileNames[0]}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"Frame of Reference UID for dicom {fileName} is different than for {fileNames[0]}."))
 
     # check if all dicoms have Series Instance UID tag
     for fileName, dicomDataset in zip(fileNames, dicomsDataset):
         if "SeriesInstanceUID" not in dicomDataset:
-            error = TypeError(f"No 'SeriesInstanceUID' tag in {fileName}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"No 'SeriesInstanceUID' tag in {fileName}."))
 
     # check if Series Instance UID is the same for all dicoms
     for fileName, dicomDataset in zip(fileNames, dicomsDataset):
         if dicomDataset.SeriesInstanceUID != dicomsDataset[0].SeriesInstanceUID:
-            error = TypeError(f"Series Instance UID for dicom {fileName} is different than for {fileNames[0]}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"Series Instance UID for dicom {fileName} is different than for {fileNames[0]}."))
 
     # check if all dicoms have Slice Location tag
     sliceLocationPresent = []
@@ -1481,9 +1398,7 @@ def getPET(fileNames: Iterable[PathLike], SUV: bool = True, displayInfo: bool = 
     # check if slice location spacing is constant
     slicesLocationSpacingTolerance = 4  # decimal points (4 means 0.0001 tolerance)
     if np.unique(np.round(np.diff(np.array(slicesLocationSorted)), decimals=slicesLocationSpacingTolerance)).size != 1:
-        error = ValueError(f"Slice location spacing is not constant with tolerance {10**-slicesLocationSpacingTolerance:.0E}")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Slice location spacing is not constant with tolerance {10**-slicesLocationSpacingTolerance:.0E}"))
 
     # read dicom series
     img = sitk.ReadImage(fileNamesSorted, outputPixelType=sitk.sitkFloat32)
@@ -1603,9 +1518,7 @@ def _getStructureContoursByName(RSfileName: PathLike, structName: str) -> tuple:
     import numpy as np
 
     if not _isDicomRS(RSfileName):
-        error = TypeError(f"The file {RSfileName} is not a proper dicom describing structures.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The file {RSfileName} is not a proper dicom describing structures."))
 
     dicomRS = dicom.dcmread(RSfileName)
 
@@ -1626,9 +1539,7 @@ def _getStructureContoursByName(RSfileName: PathLike, structName: str) -> tuple:
 
     # raise an error if no structName is found
     if ROINumber is None:
-        error = ValueError(f"The structure named '{structName}' is not in the {RSfileName}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The structure named '{structName}' is not in the {RSfileName}."))
 
     ROIinfo = {"Number": int(ROINumber), "Name": structName, "GenerationAlgorithm": GenerationAlgorithm}
 
@@ -1782,9 +1693,7 @@ def anonymizeDicoms(fileNames: Iterable[PathLike] | PathLike, *, destination: Pa
     else:
         destinationFileNames = [str(destinationFileName) for destinationFileName in destination]
         if len(destinationFileNames) != len(fileNames):
-            error = ValueError(f"The number of the destination file names ({len(destinationFileNames)}) is different than the number of the dicom files ({len(fileNames)}).")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The number of the destination file names ({len(destinationFileNames)}) is different than the number of the dicom files ({len(fileNames)})."))
 
     # make sure the destination folders exist
     for destinationFileName in destinationFileNames:

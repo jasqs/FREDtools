@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -77,15 +78,11 @@ def getSlice(img: SITKImage, point: PointLike, plane: str = "XY", displayInfo: b
     import numpy as np
 
     if not (ft._imgTypeChecker.isSITK3D(img) or ft._imgTypeChecker.isSITK4D(img)):
-        error = TypeError(f"The object '{type(img)}' is not an instance of a 3D or 4D SimpleITK image.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The object '{type(img)}' is not an instance of a 3D or 4D SimpleITK image."))
 
     # check if point dimension matches the img dim.
     if len(list(point)) != img.GetDimension():
-        error = AttributeError(f"Dimension of 'point' {point} does not match 'img' dimension {img.GetDimension()}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Dimension of 'point' {point} does not match 'img' dimension {img.GetDimension()}."))
 
     # set interpolator
     interpolator = ft._helper.setSITKInterpolator(**kwargs)
@@ -93,13 +90,9 @@ def getSlice(img: SITKImage, point: PointLike, plane: str = "XY", displayInfo: b
     # check if plane is in proper format
     plane = plane.upper()
     if not {"X", "Y", "Z", "T", "-", "+"}.issuperset(plane):
-        error = AttributeError(f"Plane parameter '{plane}' cannot be recognised. Only letters 'X','Y','Z','T','-','+' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Plane parameter '{plane}' cannot be recognised. Only letters 'X','Y','Z','T','-','+' are supported."))
     if len(plane) > 4:
-        error = AttributeError(f"Plane parameter '{plane}' cannot be recognised. The length of the plane parameter should be less than or equal to 4.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Plane parameter '{plane}' cannot be recognised. The length of the plane parameter should be less than or equal to 4."))
 
     # remove all signs from the plane definition
     planeSimple = re.sub("[-+]", "", plane)
@@ -110,9 +103,7 @@ def getSlice(img: SITKImage, point: PointLike, plane: str = "XY", displayInfo: b
     # check if plane definition is correct for img dimension
     for planeSimpleAxis in planeSimple:
         if not planeSimpleAxis in axesNameAvailable:
-            error = AttributeError(f"Axis '{planeSimpleAxis}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError(f"Axis '{planeSimpleAxis}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible."))
 
     # determine axes for slice
     axisNo = []
@@ -238,16 +229,12 @@ def getProfile(img: SITKImage, point: PointLike, axis: str = "X", displayInfo: b
 
     # check if img is already a profile
     if ft._imgTypeChecker.isSITK_profile(img):
-        error = TypeError(f"The object '{type(img)}' is already an instance SimpleITK image describing a profile.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The object '{type(img)}' is already an instance SimpleITK image describing a profile."))
 
     # check if point dimension matches the img dim.
     point = list(point)
     if (len(point) != img.GetDimension()) and (len(point) != len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))):
-        error = AttributeError(f"Dimension of 'point' {point} is {len(point)}. The 'img' is of dimension {img.GetDimension()} but is describing a {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))}D image. The 'point' should have dimension {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))} or {img.GetDimension()}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Dimension of 'point' {point} is {len(point)}. The 'img' is of dimension {img.GetDimension()} but is describing a {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))}D image. The 'point' should have dimension {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))} or {img.GetDimension()}."))
 
     # correct point is needed
     if len(point) < img.GetDimension():
@@ -261,13 +248,9 @@ def getProfile(img: SITKImage, point: PointLike, axis: str = "X", displayInfo: b
     # check if axis is in proper format
     axis = axis.upper()
     if not {"X", "Y", "Z", "T", "-", "+"}.issuperset(axis):
-        error = AttributeError(f"Axis parameter '{axis}' cannot be recognised. Only letters 'X','Y','Z','T','-','+' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis parameter '{axis}' cannot be recognised. Only letters 'X','Y','Z','T','-','+' are supported."))
     if len(axis) > 2:
-        error = AttributeError(f"Axis parameter '{axis}' cannot be recognised. The length of the plane parameter should be less than or equal to 2.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis parameter '{axis}' cannot be recognised. The length of the plane parameter should be less than or equal to 2."))
 
     # remove all signs from the axis definition
     axisSimple = re.sub("[-+]", "", axis)
@@ -277,9 +260,7 @@ def getProfile(img: SITKImage, point: PointLike, axis: str = "X", displayInfo: b
 
     # check if profile definition is correct for img dimension
     if not axisSimple in axesNameAvailable:
-        error = AttributeError(f"Axis '{axisSimple}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis '{axisSimple}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible."))
 
     # determine axis for profile
     axisNo = [i for i, x in enumerate([axisSimple == i for i in axesNameAvailable]) if x][0]
@@ -383,16 +364,12 @@ def getPoint(img: SITKImage, point: PointLike, displayInfo: bool = False, **kwar
 
     # check if img is already a point
     if ft._imgTypeChecker.isSITK_point(img):
-        error = TypeError(f"The object '{type(img)}' is already an instance SimpleITK image describing a point.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The object '{type(img)}' is already an instance SimpleITK image describing a point."))
 
     # check if point dimension matches the img dim.
     point = list(point)
     if (len(point) != img.GetDimension()) and (len(point) != len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))):
-        error = AttributeError(f"Dimension of 'point' {point} is {len(point)}. The 'img' is of dimension {img.GetDimension()} but is describing a {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))}D image. The 'point' should have dimension {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))} or {img.GetDimension()}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Dimension of 'point' {point} is {len(point)}. The 'img' is of dimension {img.GetDimension()} but is describing a {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))}D image. The 'point' should have dimension {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))} or {img.GetDimension()}."))
 
     # correct point if needed
     if len(point) < img.GetDimension():
@@ -488,20 +465,14 @@ def getInteg(img: SITKImage, axis: str = "X", displayInfo: bool = False) -> SITK
 
     # check if img is already a profile or integral
     if ft._imgTypeChecker.isSITK_profile(img):
-        error = TypeError(f"The object '{type(img)}' is already an instance SimpleITK image describing a profile or integral.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The object '{type(img)}' is already an instance SimpleITK image describing a profile or integral."))
 
     # check if axis is in proper format
     axis = axis.upper()
     if not {"X", "Y", "Z", "T", "-", "+"}.issuperset(axis):
-        error = AttributeError(f"Axis parameter '{axis}' cannot be recognised. Only letters 'X','Y','Z','T','-','+' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis parameter '{axis}' cannot be recognised. Only letters 'X','Y','Z','T','-','+' are supported."))
     if len(axis) > 2:
-        error = AttributeError(f"Axis parameter '{axis}' cannot be recognised. The length of the plane parameter should be less than or equal to 2.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis parameter '{axis}' cannot be recognised. The length of the plane parameter should be less than or equal to 2."))
 
     # remove all signs from the axis definition
     axisSimple = re.sub("[-+]", "", axis)
@@ -511,15 +482,11 @@ def getInteg(img: SITKImage, axis: str = "X", displayInfo: bool = False) -> SITK
 
     # check if profile definition is correct for img dimension
     if not axisSimple in axesNameAvailable:
-        error = AttributeError(f"Axis '{axisSimple}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis '{axisSimple}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible."))
 
     # determine axis to accumulate and axis of integral
     if not axisSimple in axesNameAvailable:
-        error = AttributeError(f"Axis '{axisSimple}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis '{axisSimple}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible."))
     axesAcc = [i for i, x in enumerate([axisSimple == i for i in axesNameAvailable]) if not x]
     axesInteg = [i for i, x in enumerate([axisSimple == i for i in axesNameAvailable]) if x][0]
 
@@ -590,22 +557,16 @@ def getCumSum(img: SITKImage, axis: str = "X", displayInfo: bool = False) -> SIT
     # check if axis is in proper format
     axis = axis.upper()
     if not {"X", "Y", "Z", "T"}.issuperset(axis):
-        error = AttributeError(f"Axis parameter '{axis}' cannot be recognised. Only letters 'X', 'Y', 'Z', 'T' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis parameter '{axis}' cannot be recognised. Only letters 'X', 'Y', 'Z', 'T' are supported."))
     if len(axis) > 1:
-        error = AttributeError(f"Axis parameter '{axis}' cannot be recognised. The length of the plane parameter should be less than or equal to 1.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis parameter '{axis}' cannot be recognised. The length of the plane parameter should be less than or equal to 1."))
 
     # determine available axis names based on img dimension
     axesNameAvailable = ["X", "Y", "Z", "T"][0: img.GetDimension()]
 
     # check if the profile definition is correct for img dimension
     if not axis in axesNameAvailable:
-        error = AttributeError(f"Axis '{axis}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Axis '{axis}' cannot be recognised for 'img' of dimension {img.GetDimension()}. Only {axesNameAvailable} are possible."))
 
     # determine axis along which to calculate the cumulative sum
     axisxyz = [i for i, x in enumerate([axis.upper() == i for i in axesNameAvailable]) if x][0]  # in xyz convention for simpleITK
@@ -648,9 +609,7 @@ def _calcPointsAlongLine(pointA: PointLike, pointB: PointLike, spacing: Numeric)
 
     # check points
     if not len(pointA) == len(pointB):
-        error = ValueError(f"Points 'pointA' and 'pointB' must have the same dimension. Got {len(pointA)} and {len(pointB)}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Points 'pointA' and 'pointB' must have the same dimension. Got {len(pointA)} and {len(pointB)}."))
 
     lineLength = np.linalg.norm(pointB - pointA)
     lineDir = (pointB - pointA) / lineLength
@@ -766,9 +725,7 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
     pointA = np.array(pointA)
     pointB = np.array(pointB)
     if len(pointA) != img.GetDimension() or len(pointB) != img.GetDimension():
-        error = ValueError(f"Point dimension {len(pointA)} or {len(pointB)} does not match image dimension {img.GetDimension()}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Point dimension {len(pointA)} or {len(pointB)} does not match image dimension {img.GetDimension()}."))
 
     # check origin
     originPoint: PointLike = np.zeros(img.GetDimension())
@@ -776,25 +733,19 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
     if isinstance(origin, str):
         originStr = origin
         if originStr not in ["start", "center", "image"]:
-            error = ValueError(f"Origin parameter '{originStr}' is not recognised. Available options are 'start', 'center', 'image' or a point-like object.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Origin parameter '{originStr}' is not recognised. Available options are 'start', 'center', 'image' or a point-like object."))
     elif isinstance(origin, Iterable) and all(isinstance(p, Numeric) for p in origin):
         originPoint = np.array(origin)
         originStr = "point"
         if len(originPoint) != img.GetDimension():
-            error = ValueError(f"Origin point dimension {len(originPoint)} does not match image dimension {img.GetDimension()}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Origin point dimension {len(originPoint)} does not match image dimension {img.GetDimension()}."))
 
     # set interpolator
     interpolator = ft._helper.setSITKInterpolator(**kwargs)
 
     # the spline interpolation is available only for 2D and 3D images
     if img.GetDimension() > 3 and interpolator not in [sitk.sitkNearestNeighbor, sitk.sitkLinear]:
-        error = ValueError(f"The spline interpolation is not available for {img.GetDimension()}D images. Use the 'linear' or 'nearest' interpolation.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The spline interpolation is not available for {img.GetDimension()}D images. Use the 'linear' or 'nearest' interpolation."))
 
     # calculate points along the line
     points = _calcPointsAlongLine(pointA, pointB, spacing)
@@ -827,9 +778,7 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
             lineDir = (pointB - pointA) / lineLength
             positions: NDArray = np.array([np.linalg.norm(np.array(point) - originPoint) * np.sign(np.dot(np.array(point) - originPoint, lineDir)) for point in points])
         case _:
-            error = ValueError(f"Origin parameter '{origin}' is not recognised. Available options are 'start', 'center', 'image' or a point-like object.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Origin parameter '{origin}' is not recognised. Available options are 'start', 'center', 'image' or a point-like object."))
 
     if displayInfo:
         strLog = [f"Profile with spacing {spacing} calculated between points:",

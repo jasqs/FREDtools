@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -88,9 +89,7 @@ def showSlice(ax: Axes, imgBack: SITKImage | None = None, imgFront: SITKImage | 
 
     # check if any of the image is given
     if not (imgBack or imgFront):
-        error = AttributeError(f"At least one image, imgBack or imgFront, must be given.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"At least one image, imgBack or imgFront, must be given."))
 
     # determine point (def. mass center of dose) if not given
     if point is None:
@@ -99,9 +98,7 @@ def showSlice(ax: Axes, imgBack: SITKImage | None = None, imgFront: SITKImage | 
         elif imgBack:
             point = ft.getMassCenter(imgBack)
         else:
-            error = AttributeError(f"At least one image, imgBack or imgFront, must be given.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError(f"At least one image, imgBack or imgFront, must be given."))
 
     # determine colormap
     try:
@@ -142,9 +139,7 @@ def showSlice(ax: Axes, imgBack: SITKImage | None = None, imgFront: SITKImage | 
         axesImage = ax.imshow(sitk.GetArrayViewFromImage(slFront).squeeze(), cmap=cmapFrontColormap, extent=ft.getExtMpl(slFront), alpha=alphaFront, vmin=0, vmax=vmaxFront)
 
     if not axesImage:
-        error = AttributeError(f"Cannot display the image slice.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Cannot display the image slice."))
 
     # show ROIs slice
     if imgROIs:
@@ -270,9 +265,7 @@ class showSlices:
 
         # check if any of the image is given
         if not (self.imgBack or self.imgFront):
-            error = AttributeError(f"At least one image, imgBack or imgFront, must be given.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError(f"At least one image, imgBack or imgFront, must be given."))
 
         # determine image slider
         if self.imgBack:
@@ -280,9 +273,7 @@ class showSlices:
         elif self.imgFront:
             self.imgSlider = self.imgFront
         else:
-            error = AttributeError(f"At least one image, imgBack or imgFront, must be given.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError(f"At least one image, imgBack or imgFront, must be given."))
 
         # determine point
         if point is None:
@@ -295,7 +286,7 @@ class showSlices:
 
         # check if point is correct
         if len(self.point) != 3:
-            raise ValueError(f"The `point` must be a 3-element vector and is {self.point}.")
+            raiseLogged(ValueError(f"The `point` must be a 3-element vector and is {self.point}."))
 
         # set dose threshold
         if self.imgFront:

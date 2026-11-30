@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -65,23 +66,17 @@ def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0
 
     # validate size and components
     if len(size) < 2 or len(size) > 3:
-        error = ValueError(f"Only 2D or 3D images are supported. The parameter size = {list(size)} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Only 2D or 3D images are supported. The parameter size = {list(size)} was used."))
 
     if components < 0:
-        error = ValueError(f"The parameter components must be a non-negative integer. The parameter components={components} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The parameter components must be a non-negative integer. The parameter components={components} was used."))
 
     # validate dtype and get the SimpleITK pixel type
     sitkType = ft._helper.getSITKPixelID(dtype, vector=components >= 1)
 
     # validate spacing
     if len(spacing) != len(size):
-        error = ValueError(f"The parameter spacing must have the same length as the size. The parameter spacing={list(spacing)} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The parameter spacing must have the same length as the size. The parameter spacing={list(spacing)} was used."))
 
     img = sitk.Image(list(size), sitkType, components)
     img.SetSpacing(list(spacing))
@@ -178,20 +173,14 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
 
     # validate image type and dimension
     if ft._imgTypeChecker.isSITK_vector(img) or ("label" in img.GetPixelIDTypeAsString()):
-        error = TypeError(f"Only scalar images are supported. The image of type '{img.GetPixelIDTypeAsString()}' was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"Only scalar images are supported. The image of type '{img.GetPixelIDTypeAsString()}' was used."))
 
     if img.GetDimension() not in [2, 3]:
-        error = ValueError(f"Only 2D or 3D images are supported. The image of dimension {img.GetDimension()} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Only 2D or 3D images are supported. The image of dimension {img.GetDimension()} was used."))
 
     # validate function
     if not callable(function):
-        error = TypeError(f"The parameter function must be callable. The object of type '{type(function)}' was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The parameter function must be callable. The object of type '{type(function)}' was used."))
 
     # get the voxel center positions, equal to those from the SimpleITK TransformIndexToPhysicalPoint function
     voxelCenters = ft.getVoxelCentersGrid(img)
@@ -201,24 +190,18 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
     try:
         arr = np.broadcast_to(arr, voxelCenters[0].shape)
     except ValueError:
-        error = ValueError(f"The function result of shape {arr.shape} cannot be broadcast to the image shape {voxelCenters[0].shape} (numpy order, i.e. (nz, ny, nx) for 3D images).")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The function result of shape {arr.shape} cannot be broadcast to the image shape {voxelCenters[0].shape} (numpy order, i.e. (nz, ny, nx) for 3D images)."))
 
     # check the function result for images of an integer type, which would be truncated towards zero
     # and wrapped around silently by SimpleITK Cast if out of the type range
     dtypeImg = sitk.GetArrayViewFromImage(img).dtype
     if np.issubdtype(dtypeImg, np.integer):
         if not np.all(np.isfinite(arr)):
-            error = ValueError(f"The function result contains NaN or infinite values, which cannot be converted to the image type '{dtypeImg}'.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The function result contains NaN or infinite values, which cannot be converted to the image type '{dtypeImg}'."))
         arrTrunc = np.trunc(arr)
         # the upper limit is open, because the maximum of int64 and uint64 cannot be represented in float64
         if (arrTrunc.min() < np.iinfo(dtypeImg).min) or (arrTrunc.max() >= float(np.iinfo(dtypeImg).max) + 1):
-            error = ValueError(f"The function result in range [{arr.min()}, {arr.max()}] is out of the range of the image type '{dtypeImg}' [{np.iinfo(dtypeImg).min}, {np.iinfo(dtypeImg).max}].")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The function result in range [{arr.min()}, {arr.max()}] is out of the range of the image type '{dtypeImg}' [{np.iinfo(dtypeImg).min}, {np.iinfo(dtypeImg).max}]."))
 
     imgOut = sitk.GetImageFromArray(arr)
     imgOut.CopyInformation(img)
@@ -287,18 +270,12 @@ def createEllipseMask(img: SITKImage, point: PointLike, radii: Numeric | Sequenc
     elif np.isscalar(radii):
         radii = list([radii]*img.GetDimension())
     else:
-        error = TypeError(f"The `radii` parameter must be a scalar or an iterable. The parameter {radii} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The `radii` parameter must be a scalar or an iterable. The parameter {radii} was used."))
 
     if len(radii) != img.GetDimension():
-        error = ValueError(f"The `radii` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but radii {radii} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The `radii` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but radii {radii} was used."))
     if len(list(point)) != img.GetDimension():
-        error = ValueError(f"The `point` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but point {point} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The `point` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but point {point} was used."))
 
     # create ellipse and mapping objects
     EllipseSpatialObject = itk.EllipseSpatialObject[img.GetDimension()].New()  # type: ignore
@@ -527,18 +504,12 @@ def createBoxMask(img: SITKImage, point: PointLike, size: Numeric | Sequence[Num
     elif np.isscalar(size):
         size = list([size]*img.GetDimension())
     else:
-        error = TypeError(f"The `size` parameter must be a scalar or an iterable. The parameter {size} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The `size` parameter must be a scalar or an iterable. The parameter {size} was used."))
 
     if len(size) != img.GetDimension():
-        error = ValueError(f"The `size` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but size {size} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The `size` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but size {size} was used."))
     if len(list(point)) != img.GetDimension():
-        error = ValueError(f"The `point` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but point {point} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The `point` parameter must be an iterable of the same length as the image dimension. Image dimension is {img.GetDimension()} but point {point} was used."))
 
     # convert center of box to corner
     point = np.array(point) - 0.5 * np.array(size)

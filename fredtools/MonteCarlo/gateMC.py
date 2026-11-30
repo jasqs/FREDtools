@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -49,16 +50,16 @@ def readGATE_HITSActor(fileName: PathLike) -> DataFrame:
             hitsActor = np.load(fileName)
             hitsActor = pd.DataFrame(hitsActor)
         except ValueError:
-            raise ValueError(f"Can not read file {fileName} as numpy pickle.")
+            raiseLogged(ValueError(f"Can not read file {fileName} as numpy pickle."))
     elif os.path.splitext(fileName)[-1] in [".root"]:
         try:
             hitsActor = uproot.open(fileName)
             hitsActor = hitsActor[hitsActor.keys()[0]]
             hitsActor = pd.DataFrame(hitsActor.arrays(hitsActor.keys(), library="np"))
         except ValueError:
-            raise ValueError(f"Can not read file {fileName} as root file.")
+            raiseLogged(ValueError(f"Can not read file {fileName} as root file."))
     else:
-        raise ValueError(f"Can not recognise type of the file {fileName}. Only 'root' or 'npy' extensions are possible.")
+        raiseLogged(ValueError(f"Can not recognise type of the file {fileName}. Only 'root' or 'npy' extensions are possible."))
 
     # uncapitalize each column name
     def uncapitalize(word):
@@ -130,16 +131,16 @@ def readGATE_PSActor(fileName: PathLike) -> DataFrame:
             psActor = np.load(fileName)
             psActor = pd.DataFrame(psActor)
         except ValueError:
-            raise ValueError(f"Can not read file {fileName} as numpy pickle.")
+            raiseLogged(ValueError(f"Can not read file {fileName} as numpy pickle."))
     elif os.path.splitext(fileName)[-1] in [".root"]:
         try:
             psActor = uproot.open(fileName)
             psActor = psActor[psActor.keys()[0]]
             psActor = pd.DataFrame(psActor.arrays(psActor.keys(), library="np"))
         except ValueError:
-            raise ValueError(f"Can not read file {fileName} as root file.")
+            raiseLogged(ValueError(f"Can not read file {fileName} as root file."))
     else:
-        raise ValueError(f"Can not recognise type of the file {fileName}. Only 'root' or 'npy' extensions are possible.")
+        raiseLogged(ValueError(f"Can not recognise type of the file {fileName}. Only 'root' or 'npy' extensions are possible."))
 
     # uncapitalize each column name
     def uncapitalize(word):

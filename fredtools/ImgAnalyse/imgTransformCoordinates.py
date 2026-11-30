@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -55,15 +56,11 @@ def transformIndexToPhysicalPoint(img: SITKImage, indices: Iterable[PointLike]) 
 
     # check if type of indices is correct
     if not np.issubdtype(indices.dtype, np.integer):
-        error = AttributeError(f"The 'indices' parameter must be of any integer type (int64, uint16, etc.).")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"The 'indices' parameter must be of any integer type (int64, uint16, etc.)."))
 
     # check if shape of indices is correct
     if indices.ndim != 2 or indices.shape[1] != img.GetDimension():
-        error = AttributeError(f"The 'indices' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"The 'indices' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image."))
 
     return tuple(map(img.TransformIndexToPhysicalPoint, indices.tolist()))
 
@@ -118,9 +115,7 @@ def transformContinuousIndexToPhysicalPoint(img: SITKImage, indices: Iterable[Po
 
     # check if shape of indices is correct
     if indices.ndim != 2 or indices.shape[1] != img.GetDimension():
-        error = AttributeError(f"The 'indices' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"The 'indices' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image."))
 
     return tuple(map(img.TransformContinuousIndexToPhysicalPoint, indices.tolist()))
 
@@ -174,9 +169,7 @@ def transformPhysicalPointToIndex(img: SITKImage, points: Iterable[PointLike]) -
 
     # check if shape of points is correct
     if points.ndim != 2 or points.shape[1] != img.GetDimension():
-        error = AttributeError(f"The 'points' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"The 'points' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image."))
 
     return tuple(map(img.TransformPhysicalPointToIndex, points.tolist()))
 
@@ -230,6 +223,6 @@ def transformPhysicalPointToContinuousIndex(img: SITKImage, points: Iterable[Poi
 
     # check if shape of points is correct
     if points.ndim != 2 or points.shape[1] != img.GetDimension():
-        raise AttributeError(f"The 'points' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image.")
+        raiseLogged(AttributeError(f"The 'points' parameter must be an iterable of Nx{img.GetDimension()} shape for {img.GetDimension()}D image."))
 
     return tuple(map(img.TransformPhysicalPointToContinuousIndex, points.tolist()))

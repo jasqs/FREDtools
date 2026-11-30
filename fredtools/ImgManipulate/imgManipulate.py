@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -96,17 +97,15 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
     from multiprocessing import Pool
 
     if not ft._imgTypeChecker.isSITK3D(img, raiseError=True):
-        raise ValueError(f"The image is a SimpleITK image of dimension {img.GetDimension()}. Only mapping ROI to 3D images are supported now.")
+        raiseLogged(ValueError(f"The image is a SimpleITK image of dimension {img.GetDimension()}. Only mapping ROI to 3D images are supported now."))
 
     if not ft.ImgIO.dicom_io._isDicomRS(RSfileName):
-        raise ValueError(f"The file {RSfileName} is not a proper dicom describing structures.")
+        raiseLogged(ValueError(f"The file {RSfileName} is not a proper dicom describing structures."))
 
     # the mapping is done slice by slice along the image Z axis, so the image axes must be aligned with the X, Y and Z directions (any of them may be reversed)
     imgDirection = ft.ImgAnalyse.imgAnalyse._getDirectionArray(img)
     if not np.allclose(np.abs(imgDirection), np.identity(img.GetDimension())):
-        error = ValueError(f"The image direction {img.GetDirection()} is not diagonal. Only images with the axes aligned with the X, Y and Z directions (possibly reversed) are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The image direction {img.GetDirection()} is not diagonal. Only images with the axes aligned with the X, Y and Z directions (possibly reversed) are supported."))
     if not ft.ImgAnalyse.imgAnalyse._isDirectionIdentity(img):
         _logger.debug(f"The image direction {img.GetDirection()} is not identity. The structure is mapped in the frame of reference of the image, including the reversed axes.")
 
@@ -116,15 +115,11 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
     # check if fraction area is correct
     if binaryMask:
         if not isinstance(areaFraction, float) or areaFraction < 0 or areaFraction > 1:
-            error = ValueError(f"The parameter 'areaFraction' must be a scalar larger or equal to 0 and less or equal to 1.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The parameter 'areaFraction' must be a scalar larger or equal to 0 and less or equal to 1."))
 
     # check if the structName is in the RS dicom
     if not structName in ft.getRSInfo(RSfileName).ROIName.tolist():
-        error = ValueError(f"The structure '{structName}' can not be found in the dicom RS file {RSfileName}")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The structure '{structName}' can not be found in the dicom RS file {RSfileName}"))
 
     _logger.debug(f"Mapping structure '{structName}' to the image.")
 
@@ -157,9 +152,7 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
     # check if all Z positions are the same for each contour
     for StructureContour in StructureContours:
         if not len(np.unique(StructureContour[:, 2])) == 1:
-            error = ValueError(f"Not all Z (depth) position in contour are the same.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Not all Z (depth) position in contour are the same."))
 
     # check if all contour vertices are defined inside the image extent
     StructureContoursExtent = np.stack((np.min(np.concatenate(StructureContours, axis=0), axis=0), np.max(np.concatenate(StructureContours, axis=0), axis=0)))
@@ -225,9 +218,7 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
     else:
         StructureSpacingZ = float(np.gcd.reduce(np.round(StructureDistancesZ * 1000).astype(int))) / 1000
         if StructureSpacingZ < 0.1:
-            error = RuntimeError(f"The depths of the contours of the structure '{structName}' do not lie on a common grid: the distances between consecutive contours {np.unique(StructureDistancesZ).tolist()} mm have a common step of {StructureSpacingZ} mm, smaller than 0.1 mm.")
-            _logger.error(error)
-            raise error
+            raiseLogged(RuntimeError(f"The depths of the contours of the structure '{structName}' do not lie on a common grid: the distances between consecutive contours {np.unique(StructureDistancesZ).tolist()} mm have a common step of {StructureSpacingZ} mm, smaller than 0.1 mm."))
         if StructureSpacingZ < np.min(StructureDistancesZ):
             _logger.debug(f"The distances between consecutive contours of the structure '{structName}' ({np.unique(StructureDistancesZ).tolist()} mm) are not multiples of the minimum distance. The common step of {StructureSpacingZ} mm was used as the structure slice thickness.")
 
@@ -491,20 +482,14 @@ def floatingToBinaryMask(imgMask: SITKImage, threshold: Annotated[float, Field(s
 
     # check if the threshold is correct
     if not isinstance(threshold, Numeric):
-        error = TypeError(f"The parameter 'threshold' must be a scalar.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The parameter 'threshold' must be a scalar."))
 
     if thresholdEqual:
         if threshold <= 0 or threshold > 1:
-            error = ValueError(f"If thresholdEqual=True, then the parameter 'threshold' must be a scalar larger than 0 and less or equal to 1.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"If thresholdEqual=True, then the parameter 'threshold' must be a scalar larger than 0 and less or equal to 1."))
     else:
         if threshold < 0 or threshold > 1:
-            error = ValueError(f"If thresholdEqual=False, then the parameter 'threshold' must be a scalar larger or equal to 0 and less or equal to 1.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"If thresholdEqual=False, then the parameter 'threshold' must be a scalar larger or equal to 0 and less or equal to 1."))
 
     if thresholdEqual:
         imgMaskBinary = imgMask >= threshold
@@ -517,9 +502,7 @@ def floatingToBinaryMask(imgMask: SITKImage, threshold: Annotated[float, Field(s
     try:
         ft._imgTypeChecker.isSITK_maskBinary(imgMaskBinary, raiseError=True)
     except TypeError:
-        error = RuntimeError("The input image is a floating mask but the binary mask is incorrect.")
-        _logger.error(error)
-        raise error
+        raiseLogged(RuntimeError("The input image is a floating mask but the binary mask is incorrect."))
 
     if displayInfo:
         _logger.info(ft.ImgAnalyse.imgInfo._displayImageInfo(imgMaskBinary))
@@ -573,9 +556,7 @@ def cropImgToMask(img: SITKImage, imgMask: SITKImage, displayInfo: bool = False)
 
     # check FoR of the image and the mask
     if not ft.compareImgFoR(img, imgMask):
-        error = ValueError(f"FoR of the 'img' {img.GetSize()} must be the same as the FoR of the 'imgMask' {imgMask.GetSize()}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"FoR of the 'img' {img.GetSize()} must be the same as the FoR of the 'imgMask' {imgMask.GetSize()}."))
 
     # convert the floating mask to binary with a minimum threshold larger than 0
     if ft._imgTypeChecker.isSITK_maskFloating(imgMask):
@@ -644,7 +625,7 @@ def setValueMask(img: SITKImage, imgMask: SITKImage, value: Numeric, outside: bo
 
     # check FoR of the image and the mask
     if not ft.compareImgFoR(img, imgMask):
-        raise ValueError(f"FoR of the 'img' {img.GetSize()} must be the same as the FoR of the 'imgMask' {imgMask.GetSize()}.")
+        raiseLogged(ValueError(f"FoR of the 'img' {img.GetSize()} must be the same as the FoR of the 'imgMask' {imgMask.GetSize()}."))
 
     # convert the floating mask to binary with a minimum threshold larger than 0
     if ft._imgTypeChecker.isSITK_maskFloating(imgMask):
@@ -757,18 +738,14 @@ def resampleImg(img: SITKImage, spacing: Iterable, interpolation: Literal['linea
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
     if ft._imgTypeChecker.isSITK_point(img):
-        error = ValueError(f"The 'img' is an instance of SimpleITK image but describes a single point (size of 'img' is {img.GetSize()}). Interpolation cannot be performed on images describing a single point.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The 'img' is an instance of SimpleITK image but describes a single point (size of 'img' is {img.GetSize()}). Interpolation cannot be performed on images describing a single point."))
 
     # convert spacing to numpy
     spacing = np.array(spacing)
 
     # check if point dimension matches the img dim.
     if (spacing.size != img.GetDimension()) and spacing.size != len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img)):
-        error = ValueError(f"Shape of 'spacing' is {spacing} but must match the dimension of 'img' {img.GetDimension()} or number of nonunity axes {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Shape of 'spacing' is {spacing} but must match the dimension of 'img' {img.GetDimension()} or number of nonunity axes {len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))}."))
     if spacing.size == len(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img)):
         spacingCorr = np.array(img.GetSpacing())
         spacingCorr[np.array(ft.ImgAnalyse.imgAnalyse._getAxesNumberNotUnity(img))] = spacing
@@ -848,18 +825,14 @@ def sumImg(imgs: Iterable[SITKImage], displayInfo: bool = False) -> SITKImage:
 
     # check if the input iterable is not empty
     if not any(imgs):
-        error = ValueError("The input iterable 'imgs' is empty.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The input iterable 'imgs' is empty."))
     imgs = list(imgs)
 
     # check if all images have the same FoR
     for img in imgs:
         ft._imgTypeChecker.isSITK(img, raiseError=True)
         if not ft.compareImgFoR(img, imgs[0]):
-            error = ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference."))
 
     # sum images
     img: SITKImage = imgs[0]
@@ -904,18 +877,14 @@ def maximumImg(imgs: Iterable[SITKImage], displayInfo: bool = False) -> SITKImag
 
     # check if the input iterable is not empty
     if not any(imgs):
-        error = ValueError("The input iterable 'imgs' is empty.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The input iterable 'imgs' is empty."))
     imgs = list(imgs)
 
     # check if all images have the same FoR
     for img in imgs:
         ft._imgTypeChecker.isSITK(img, raiseError=True)
         if not ft.compareImgFoR(img, imgs[0]):
-            error = ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference."))
 
     # compute the voxel-wise maximum
     img: SITKImage = imgs[0]
@@ -960,18 +929,14 @@ def minimumImg(imgs: Iterable[SITKImage], displayInfo: bool = False) -> SITKImag
 
     # check if the input iterable is not empty
     if not any(imgs):
-        error = ValueError("The input iterable 'imgs' is empty.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The input iterable 'imgs' is empty."))
     imgs = list(imgs)
 
     # check if all images have the same FoR
     for img in imgs:
         ft._imgTypeChecker.isSITK(img, raiseError=True)
         if not ft.compareImgFoR(img, imgs[0]):
-            error = ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference."))
 
     # compute the voxel-wise minimum
     img: SITKImage = imgs[0]
@@ -1016,18 +981,14 @@ def meanImg(imgs: Iterable[SITKImage], displayInfo: bool = False) -> SITKImage:
 
     # check if the input iterable is not empty
     if not any(imgs):
-        error = ValueError("The input iterable 'imgs' is empty.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The input iterable 'imgs' is empty."))
     imgs = list(imgs)
 
     # check if all images have the same FoR
     for img in imgs:
         ft._imgTypeChecker.isSITK(img, raiseError=True)
         if not ft.compareImgFoR(img, imgs[0]):
-            error = ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Not all images in the input iterable 'imgs' have the same frame of reference."))
 
     # compute the voxel-wise mean
     img: SITKImage = imgs[0]
@@ -1084,9 +1045,7 @@ def divideImg(imgNum: SITKImage, imgDen: SITKImage, displayInfo: bool = False) -
 
     # check if numerator and denominator images have the same FoR
     if not ft.compareImgFoR(imgNum, imgDen):
-        error = ValueError(f"The numerator and denominator images must have the same frame of reference.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The numerator and denominator images must have the same frame of reference."))
 
     arrNum = sitk.GetArrayViewFromImage(imgNum)
     arrDen = sitk.GetArrayViewFromImage(imgDen)
@@ -1315,13 +1274,13 @@ def getImgBEV(img: SITKImage, isocenterPosition: Annotated[Sequence[Numeric], 3]
 
     # check if isocenterPosition dimension matches the img dim.
     if len(isocenterPosition) != img.GetDimension():
-        raise ValueError(f"Dimension of 'isocenterPosition' {isocenterPosition} does not match 'img' dimension {img.GetDimension()}.")
+        raiseLogged(ValueError(f"Dimension of 'isocenterPosition' {isocenterPosition} does not match 'img' dimension {img.GetDimension()}."))
 
     # determine default pixel value
     if isinstance(defaultPixelValue, str) and defaultPixelValue.lower() == "auto":
         defaultPixelValue = ft.getStatistics(img).GetMinimum()
     elif not np.isscalar(defaultPixelValue):
-        raise ValueError(f"The parameter 'defaultPixelValue' must be a scalar or 'auto'")
+        raiseLogged(ValueError(f"The parameter 'defaultPixelValue' must be a scalar or 'auto'"))
 
     # define translation to isocenter (to have isocenter at the zero position)
     translationTransformIsocenter = sitk.TranslationTransform(img.GetDimension())
@@ -1448,9 +1407,7 @@ def overwriteCTPhysicalProperties(img: SITKImage, RSfileName: PathLike, areaFrac
     # check HURange
     HUrange = list(HUrange)
     if not len(HUrange) == 2 or not HUrange[0] <= HUrange[1]:
-        error = ValueError(f"The 'HUrange' parameter must be a 2-element iterable where the first element is less or equal to the second.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The 'HUrange' parameter must be a 2-element iterable where the first element is less or equal to the second."))
     # get structures' info
     structsInfo = ft.getRSInfo(RSfileName)
     structsInfo.dropna(inplace=True)
@@ -1588,9 +1545,7 @@ def addMarginToMask(imgMask: SITKImage, marginLateral: Numeric, marginProximal: 
         case "cross":
             lateralKernelTypeEnum = sitk.sitkCross
         case _:
-            error = ValueError(f"Lateral kernel type '{lateralKernelType}' cannot be recognised. Only 'circular', 'box' and 'cross' are supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Lateral kernel type '{lateralKernelType}' cannot be recognised. Only 'circular', 'box' and 'cross' are supported."))
 
     # get an interpolator suitable for mask interpolation
     interpolator = ft._helper.setSITKInterpolator(interpolation="linear")

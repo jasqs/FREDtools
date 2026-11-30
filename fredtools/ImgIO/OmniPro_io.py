@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -40,46 +41,34 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
 
     data_factor_line = ft.getLineFromFile("^Data Factor:", fileName, kind="first")
     if data_factor_line is None:
-        error = ImportError("Could not find the Data Factor line.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the Data Factor line."))
     DataFactor = float(re.findall(rf"^Data Factor:\s+({ft.re_number})", str(data_factor_line[1]))[0])
 
     data_unit_line = ft.getLineFromFile("^Data Unit:", fileName, kind="first")
     if data_unit_line is None:
-        error = ImportError("Could not find the Data Unit line.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the Data Unit line."))
     DataUnit = re.findall(rf"^Data Unit:\s+(.+)", str(data_unit_line[1]))[0]
 
     length_unit_line = ft.getLineFromFile("^Length Unit:", fileName, kind="first")
     if length_unit_line is None:
-        error = ImportError("Could not find the Length Unit line.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the Length Unit line."))
     LengthUnit = re.findall(rf"^Length Unit:\s+(.+)", str(length_unit_line[1]))[0]
 
     asciibodyStart = ft.getLineFromFile(r"^<asciibody>", fileName, kind="first")
     if asciibodyStart is None:
-        error = ImportError("Could not find the start of the asciibody section.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the start of the asciibody section."))
     else:
         asciibodyStart = int(asciibodyStart[0])
 
     asciibodyEnd = ft.getLineFromFile(r"^</asciibody>", fileName, kind="first")
     if asciibodyEnd is None:
-        error = ImportError("Could not find the end of the asciibody section.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the end of the asciibody section."))
     else:
         asciibodyEnd = int(asciibodyEnd[0])
 
     Xcoor_line = ft.getLineFromFile(rf"X\[{LengthUnit}\]", fileName, kind="first", startLine=int(asciibodyStart))
     if Xcoor_line is None:
-        error = ImportError("Could not find the X coordinates line.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the X coordinates line."))
     Xcoor = Xcoor_line[1].replace(f"X[{LengthUnit}]", "").replace("\t", "")
     Xcoor = np.fromstring(Xcoor, sep=" ")
 
@@ -87,9 +76,7 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
         data = file.readlines()
     Ycoor_line = ft.getLineFromFile(rf"Y\[{LengthUnit}\]", fileName, kind="first", startLine=asciibodyStart)
     if Ycoor_line is None:
-        error = ImportError("Could not find the Y coordinates line.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ImportError("Could not find the Y coordinates line."))
     data = data[Ycoor_line[0]: asciibodyEnd - 1]
 
     arr = []
@@ -111,9 +98,7 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
         case "uGy":
             arr /= 1e6
         case _:
-            error = ImportError(f"Could not recognise data unit '{DataUnit}'.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ImportError(f"Could not recognise data unit '{DataUnit}'."))
 
     # rescale length to [mm]
     match LengthUnit:
@@ -124,9 +109,7 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
             Xcoor *= 10
             Ycoor *= 10
         case _:
-            error = ImportError(f"Could not recognise length unit '{LengthUnit}'.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ImportError(f"Could not recognise length unit '{LengthUnit}'."))
 
     arr = np.expand_dims(arr, 0)
 

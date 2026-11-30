@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -49,16 +50,12 @@ class DVH(object):
 
         # check type
         if type not in ['cumulative', 'differential']:
-            error = AttributeError("The 'type' should be either 'cumulative' or 'differential'.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The 'type' should be either 'cumulative' or 'differential'."))
 
         # check volume
         volume = np.array(volume)
         if volume.size == 0 or volume[-1] != 0:
-            error = AttributeError("The 'volume' should be a non-empty iterable with the last element equal to 0.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The 'volume' should be a non-empty iterable with the last element equal to 0."))
         match type:
             case 'differential':
                 self._volumeDiff = np.asarray(volume)
@@ -70,23 +67,17 @@ class DVH(object):
         # check dose
         dose = np.array(dose)
         if np.diff(dose).min() < 0:
-            error = AttributeError("The 'dose' should be in the increasing order.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The 'dose' should be in the increasing order."))
         match type:
             case 'differential':
                 if dose.size != self._volumeDiff.size + 1:
-                    error = AttributeError("For differential DVH type, the 'dose' should describe the dose bin edges, hence its size should be one more than the number of 'volume'.")
-                    _logger.error(error)
-                    raise error
+                    raiseLogged(AttributeError("For differential DVH type, the 'dose' should describe the dose bin edges, hence its size should be one more than the number of 'volume'."))
                 self._doseDiffEdges = dose
                 self._doseDiffCenters = 0.5 * (dose[1:] + dose[:-1])
                 self._doseCum = dose[0:-1]
             case 'cumulative':
                 if dose.size != self._volumeCum.size:
-                    error = AttributeError("For cumulative DVH type, the 'dose' should describe the dose levels, hence its size should be equal to the number of 'volume'.")
-                    _logger.error(error)
-                    raise error
+                    raiseLogged(AttributeError("For cumulative DVH type, the 'dose' should describe the dose levels, hence its size should be equal to the number of 'volume'."))
                 self._doseCum = dose
                 self._doseDiffEdges = np.append(dose, dose[-1] + (dose[-1]-dose[-2]))
                 self._doseDiffCenters = 0.5 * (self._doseDiffEdges[1:] + self._doseDiffEdges[:-1])
@@ -252,9 +243,7 @@ class DVH(object):
         """
         # check if dose is positive
         if dose < 0:
-            error = AttributeError("The dose value must be positive.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The dose value must be positive."))
 
         # Determine whether to lookup relative or absolute counts
         if not absolute:
@@ -287,9 +276,7 @@ class DVH(object):
             If the volume value is negative.
         """
         if volume < 0:
-            error = AttributeError("The volume value must be positive.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The volume value must be positive."))
 
         # Determine whether to lookup relative volume or absolute volume
         if not absolute:
@@ -328,9 +315,7 @@ class DVH(object):
         match = re.match(p, name)
         # Return the default attribute if not a dose or volume statistic
         if (match is None) or (match.groups()[0] is not None):
-            error = AttributeError(f"Cannot resolve attribute '{name}'.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError(f"Cannot resolve attribute '{name}'."))
 
         # Process the regex match
         c = [x.lower() for x in match.groups() if x]
@@ -347,9 +332,7 @@ class DVH(object):
             # Absolute Dose Constraints (e.g. D2cc)
             return self.doseConstraint(float(c[1]), absolute=True)
         else:
-            error = AttributeError(f"Cannot resolve attribute '{name}'")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError(f"Cannot resolve attribute '{name}'"))
 
     def _displayInfo(self) -> str:
         strLog = [f"DVH statistics for structure '{self.name}':",
@@ -385,9 +368,7 @@ class DVH(object):
         """
 
         if not isinstance(other, DVH):
-            error = TypeError("The comparison object must be a DVH instance.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError("The comparison object must be a DVH instance."))
 
         def fmtcmp(attr: str, ref: Self = self, comp: Self = other) -> Tuple[str, Numeric, Numeric, Numeric, Numeric]:
             """Generate arguments for string formatting.
@@ -529,9 +510,7 @@ def getDVHMask(img: SITKImage, imgMask: SITKImage, dosePrescribed: NonNegativeFl
 
     # check FoR matching of img and mask
     if not ft.compareImgFoR(img, imgMask, displayInfo=False):
-        error = TypeError("Both input images, 'img' and 'imgMask' must have the same FoR.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError("Both input images, 'img' and 'imgMask' must have the same FoR."))
 
     # convert images to arrays
     arrImg = sitk.GetArrayViewFromImage(img)
@@ -544,9 +523,7 @@ def getDVHMask(img: SITKImage, imgMask: SITKImage, dosePrescribed: NonNegativeFl
 
     # check NaN values in the image
     if np.isnan(arrImg).any():
-        error = ValueError("The image contains NaN values inside the mask.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The image contains NaN values inside the mask."))
 
     # calculate DVH
     def getVolumeCumAbs(arrImg, arrMask, doseLevel):
@@ -666,16 +643,12 @@ def getDVHStruct(img: SITKImage, RSfileName: str, structName: str, dosePrescribe
 
     ft._imgTypeChecker.isSITK3D(img, raiseError=True)
     if not ft.ImgIO.dicom_io._isDicomRS(RSfileName):
-        error = TypeError(f"The file {RSfileName} is not a proper dicom describing structures.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The file {RSfileName} is not a proper dicom describing structures."))
 
     # get structure info
     structList = ft.getRSInfo(RSfileName)
     if structName not in list(structList.ROIName):
-        error = AttributeError(f"Cannot find the structure '{structName}' in {RSfileName} dicom file with structures. Available structures are: {list(structList.ROIName)}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Cannot find the structure '{structName}' in {RSfileName} dicom file with structures. Available structures are: {list(structList.ROIName)}."))
 
     # resample image if requested
     if resampleImg:
@@ -685,9 +658,7 @@ def getDVHStruct(img: SITKImage, RSfileName: str, structName: str, dosePrescribe
         else:
             resampleImg = list(resampleImg)
             if not len(resampleImg) == img.GetDimension():
-                error = ValueError(f"Shape of 'resampleImg' is {resampleImg} but must match the dimension of 'img' {img.GetDimension()} or be a scalar.")
-                _logger.error(error)
-                raise error
+                raiseLogged(ValueError(f"Shape of 'resampleImg' is {resampleImg} but must match the dimension of 'img' {img.GetDimension()} or be a scalar."))
 
         # resample image
         _logger.debug(f"Resampling image with spacing {resampleImg}.")

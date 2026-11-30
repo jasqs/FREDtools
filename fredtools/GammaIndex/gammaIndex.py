@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -25,9 +26,7 @@ def _libFredGIFileName() -> str:
             return "libFredGI.dll"
         if sys.platform == "darwin" and machine in ("arm64", "x86_64"):
             return "libFredGI.dylib"
-    error = OSError(f"The gamma index library is available for 64-bit Python on Linux (x86_64), Windows (x86_64) and macOS, but not on this platform ({sys.platform}, {platform.machine()}, {64 if sys.maxsize > 2**32 else 32}-bit Python).")
-    _logger.error(error)
-    raise error
+    raiseLogged(OSError(f"The gamma index library is available for 64-bit Python on Linux (x86_64), Windows (x86_64) and macOS, but not on this platform ({sys.platform}, {platform.machine()}, {64 if sys.maxsize > 2**32 else 32}-bit Python)."))
 
 
 def _loadLibFredGI() -> Any:
@@ -270,17 +269,11 @@ def calcGammaIndex(imgRef: SITKImage, imgEval: SITKImage, DD: Annotated[Numeric,
     for img, imgName in ((imgRef, "reference"), (imgEval, "evaluation")):
         ft._imgTypeChecker.isSITK(img, raiseError=True)
         if ft._imgTypeChecker.isSITK_vector(img, raiseError=False):
-            error = TypeError(f"The {imgName} image must be a scalar SimpleITK image but a vector image of type '{img.GetPixelIDTypeAsString()}' was given.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"The {imgName} image must be a scalar SimpleITK image but a vector image of type '{img.GetPixelIDTypeAsString()}' was given."))
         if img.GetDimension() not in [2, 3]:
-            error = TypeError(f"The {imgName} image must be an instance of a SimpleITK image object describing a 2D or 3D image but a {img.GetDimension()}D image was given.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"The {imgName} image must be an instance of a SimpleITK image object describing a 2D or 3D image but a {img.GetDimension()}D image was given."))
     if imgRef.GetDimension() != imgEval.GetDimension():
-        error = ValueError(f"The reference and evaluation images must have the same dimension, but the reference image is {imgRef.GetDimension()}D and the evaluation image is {imgEval.GetDimension()}D.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The reference and evaluation images must have the same dimension, but the reference image is {imgRef.GetDimension()}D and the evaluation image is {imgEval.GetDimension()}D."))
 
     # calculate 2D images as 3D images with a single slice (the gamma index search is then in the image plane)
     imgRefInput = imgRef
@@ -290,72 +283,48 @@ def calcGammaIndex(imgRef: SITKImage, imgEval: SITKImage, DD: Annotated[Numeric,
 
     # validate DTA, DD, DDType, DCO and globalNorm
     if not isinstance(DTA, Numeric) or DTA <= 0:
-        error = ValueError(f"The value of DTA {DTA} is not correct. It must be a positive scalar.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value of DTA {DTA} is not correct. It must be a positive scalar."))
     if not isinstance(DD, Numeric) or DD <= 0 or DD >= 100:
-        error = ValueError(f"The value of DD {DD} is not correct. It must be a positive scalar between 0 and 100.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value of DD {DD} is not correct. It must be a positive scalar between 0 and 100."))
     if not isinstance(DDType, str) or DDType.lower() not in ["local", "global", "l", "g"]:
-        error = ValueError(f"Dose difference type must be a string and only 'local' or 'global' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Dose difference type must be a string and only 'local' or 'global' are supported."))
     if not isinstance(DCO, Numeric) or DCO <= 0 or DCO >= 1:
-        error = ValueError(f"The value of DCO {DCO} is not correct. It must be a positive scalar between 0 and 1.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value of DCO {DCO} is not correct. It must be a positive scalar between 0 and 1."))
     if not ((isinstance(globalNorm, Numeric) and globalNorm > 0) or globalNorm is None):
-        error = ValueError(f"The value of globalNorm {globalNorm} is not correct. It must be a positive scalar or None.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value of globalNorm {globalNorm} is not correct. It must be a positive scalar or None."))
 
     # validate stepSize
     if not isinstance(stepSize, Numeric) or stepSize <= 0:
-        error = ValueError(f"The value {stepSize} is not correct. It must be a positive scalar.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value {stepSize} is not correct. It must be a positive scalar."))
 
     # validate calculation mode
     if not isinstance(mode, str) or mode.lower() not in ["gamma", "pass-rate", "g", "pr", "p"]:
-        error = ValueError(f"Calculation mode must be a string and only 'gamma' or 'pass-rate' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Calculation mode must be a string and only 'gamma' or 'pass-rate' are supported."))
 
     # validate that the direction matrices of the images match (the calculation is done in the common index frame of the images)
     if not np.allclose(imgRef.GetDirection(), imgEval.GetDirection(), atol=1E-6):
-        error = ValueError(f"The direction matrices of the reference image {imgRef.GetDirection()} and the evaluation image {imgEval.GetDirection()} do not match. Resample one of the images to the frame of reference of the other one.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The direction matrices of the reference image {imgRef.GetDirection()} and the evaluation image {imgEval.GetDirection()} do not match. Resample one of the images to the frame of reference of the other one."))
 
     # validate that the images overlap (the gamma index of detached images is meaningless and its search can take very long)
     if not ft.compareImgFoROverlap(imgRef, imgEval):
-        error = ValueError("The reference and evaluation images do not overlap (their frames of reference are detached). Check the origins of the images.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The reference and evaluation images do not overlap (their frames of reference are detached). Check the origins of the images."))
 
     # validate the image values (the library returns an undefined result for non-finite values or when no voxel is above the dose cut-off)
     arrRef = sitk.GetArrayFromImage(imgRef).astype(np.float32)
     arrEval = sitk.GetArrayFromImage(imgEval).astype(np.float32)
     for arr, imgName in ((arrRef, "reference"), (arrEval, "evaluation")):
         if not np.isfinite(arr).all():
-            error = ValueError(f"The {imgName} image contains NaN or Inf values, which are not supported by the gamma index calculation.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The {imgName} image contains NaN or Inf values, which are not supported by the gamma index calculation."))
     refMax = float(arrRef.max())
     if refMax <= 0:
-        error = ValueError(f"The reference image must contain positive values but its maximum is {refMax:g}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The reference image must contain positive values but its maximum is {refMax:g}."))
     # the dose cut-off as computed by the gamma index library in single precision (float32): the DCO is passed in [%]
     # as float32, divided by 100 and multiplied by the global normalisation dose (globalNorm passed as float32, or the
     # maximum of the float32 reference image), and only the voxels with a dose strictly greater than it are analysed
     globalNormValue = np.float32(globalNorm) if globalNorm is not None else np.float32(refMax)
     doseCutoff = np.float32(np.float32(DCO * 100) / np.float32(100)) * globalNormValue
     if refMax <= doseCutoff:
-        error = ValueError(f"No voxel of the reference image is above the dose cut-off {doseCutoff:g} (DCO {DCO:g} of the global normalisation {globalNormValue:g}), because the maximum of the reference image is {refMax:g}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"No voxel of the reference image is above the dose cut-off {doseCutoff:g} (DCO {DCO:g} of the global normalisation {globalNormValue:g}), because the maximum of the reference image is {refMax:g}."))
 
     # validate CPUNo or get it automatically if requested
     CPUNo = ft.getCPUNo(ft.CPUNO)
@@ -429,9 +398,7 @@ def calcGammaIndex(imgRef: SITKImage, imgEval: SITKImage, DD: Annotated[Numeric,
         # start the computation in the background thread of the library
         computationStatus = libFredGI.fredGI_startComputation()
         if not computationStatus == 0:
-            error = RuntimeError(f"Gamma Index computation failed with the error code {computationStatus}. Refer to www.fredtools.ifj.edu.pl for more details.")
-            _logger.error(error)
-            raise error
+            raiseLogged(RuntimeError(f"Gamma Index computation failed with the error code {computationStatus}. Refer to www.fredtools.ifj.edu.pl for more details."))
 
         # wait for the end of the computation, checking for a user interrupt (Ctrl+C) every 10 ms
         try:
@@ -442,18 +409,14 @@ def calcGammaIndex(imgRef: SITKImage, imgEval: SITKImage, DD: Annotated[Numeric,
             raise
         libFredGI.fredGI_waitForCompletion()  # release the finished thread
         if not libFredGI.fredGI_hasFinished():
-            error = RuntimeError("The gamma index computation did not finish.")
-            _logger.error(error)
-            raise error
+            raiseLogged(RuntimeError("The gamma index computation did not finish."))
 
         # get GI pass rate (negative when no voxel was analysed and the result is undefined)
         GIpassRate = ctypes.c_float()
         libFredGI.fredGI_getGammaIndexPassRate(ctypes.byref(GIpassRate))
         GIpassRate = GIpassRate.value
         if GIpassRate < 0:
-            error = RuntimeError(f"The gamma index library returned an invalid pass rate {GIpassRate}, meaning that no voxel was analysed. Check the dose cut-off and the input images.")
-            _logger.error(error)
-            raise error
+            raiseLogged(RuntimeError(f"The gamma index library returned an invalid pass rate {GIpassRate}, meaning that no voxel was analysed. Check the dose cut-off and the input images."))
 
         # read results and convert to SimpleITK image
         arrGI = np.zeros(imgRef.GetSize(), dtype=np.float32, order="F")
@@ -537,9 +500,7 @@ def getGIstat(imgGI: SITKImage, displayInfo: bool = False) -> DottedDict:
     GIstat = {}
     if np.issubdtype(arrGI.dtype, np.integer):
         if not set(np.unique(arrGI)).issubset(set([-1, 0, 1])):
-            error = ValueError(f"The calculation mode was recognised as 'pass-rate' because the input image is of integer type but it should contain only [-1, 0, 1] unique values and the uniques are {np.unique(arrGI)}")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The calculation mode was recognised as 'pass-rate' because the input image is of integer type but it should contain only [-1, 0, 1] unique values and the uniques are {np.unique(arrGI)}"))
         mode = "pass-rate"
         with np.errstate(divide="ignore", invalid="ignore"):
             GIstat["passRate"] = (arrGI == 1).sum() / (arrGI >= 0).sum() * 100
@@ -560,9 +521,7 @@ def getGIstat(imgGI: SITKImage, displayInfo: bool = False) -> DottedDict:
             GIstat["min"] = np.nanmin(arrGI)
             GIstat["max"] = np.nanmax(arrGI)
     else:
-        error = TypeError(f"The input image is of type {arrGI.dtype} but it should be either integer or float type.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input image is of type {arrGI.dtype} but it should be either integer or float type."))
 
     if displayInfo:
         strLog = [f"Gamma Index statistics for the image calculated in '{mode}' mode:",
@@ -619,9 +578,7 @@ def getGIcmap(maxGI: Numeric, N: NonNegativeInt = 256) -> LinearSegmentedColorma
     import numpy as np
 
     if not isinstance(N, (int, np.integer)) or N < 2:
-        error = ValueError(f"The number of colormap segments N must be an integer greater than 1 but {N} was given.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The number of colormap segments N must be an integer greater than 1 but {N} was given."))
 
     if maxGI < 1:
         _logger.warning(f"The value of the parameter 'maxGI' cannot be less than 1 and a value {maxGI} was given. It was set to 1.")

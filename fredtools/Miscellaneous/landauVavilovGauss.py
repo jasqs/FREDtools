@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -47,26 +48,16 @@ def pdfLandau(x: Numeric | Iterable[Numeric], mpv: Numeric, xi: Numeric, amp: Nu
 
     # check parameters
     if not isinstance(mpv, Numeric):
-        error = TypeError(f"The 'mpv' parameter must be a scalar but it is {type(mpv)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'mpv' parameter must be a scalar but it is {type(mpv)}"))
     if not isinstance(xi, Numeric):
-        error = TypeError(f"The 'xi' parameter must be a scalar but it is {type(xi)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'xi' parameter must be a scalar but it is {type(xi)}"))
     if not isinstance(amp, Numeric):
-        error = TypeError(f"The 'amp' parameter must be a scalar but it is {type(amp)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'amp' parameter must be a scalar but it is {type(amp)}"))
 
     if not (isinstance(xi, Numeric) and 0 < xi):
-        error = ValueError("The 'xi' parameter must be a scalar and xi > 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'xi' parameter must be a scalar and xi > 0."))
     if not (isinstance(amp, Numeric) and 0 <= amp):
-        error = ValueError("The 'amp' parameter must be a scalar and amp >= 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'amp' parameter must be a scalar and amp >= 0."))
 
     return amp * landau.pdf(x, x_mpv=mpv, xi=xi) / landau.pdf(mpv, x_mpv=mpv, xi=xi)
 
@@ -118,34 +109,20 @@ def pdfLandauGauss(x: Numeric | Iterable[Numeric], mpv: Numeric, xi: Numeric, si
 
     # check parameters
     if not isinstance(mpv, Numeric):
-        error = TypeError(f"The 'mpv' parameter must be a scalar but it is {type(mpv)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'mpv' parameter must be a scalar but it is {type(mpv)}"))
     if not isinstance(xi, Numeric):
-        error = TypeError(f"The 'xi' parameter must be a scalar but it is {type(xi)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'xi' parameter must be a scalar but it is {type(xi)}"))
     if not isinstance(amp, Numeric):
-        error = TypeError(f"The 'amp' parameter must be a scalar but it is {type(amp)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'amp' parameter must be a scalar but it is {type(amp)}"))
     if not isinstance(sigma, Numeric):
-        error = TypeError(f"The 'sigma' parameter must be a scalar but it is {type(sigma)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'sigma' parameter must be a scalar but it is {type(sigma)}"))
 
     if not (isinstance(xi, Numeric) and 0 < xi):
-        error = ValueError("The 'xi' parameter must be a scalar and xi > 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'xi' parameter must be a scalar and xi > 0."))
     if not (isinstance(sigma, Numeric) and 0 <= sigma):
-        error = ValueError("The 'sigma' parameter must be a scalar and sigma >= 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'sigma' parameter must be a scalar and sigma >= 0."))
     if not (isinstance(amp, Numeric) and 0 <= amp):
-        error = ValueError("The 'amp' parameter must be a scalar and amp >= 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'amp' parameter must be a scalar and amp >= 0."))
 
     x = np.array(x)
     xInternal = x.copy()
@@ -309,38 +286,22 @@ def pdfVavilov(x: Numeric | Iterable[Numeric], mpv: Numeric, kappa: Numeric, bet
 
     # check parameters
     if not isinstance(mpv, Numeric):
-        error = TypeError(f"The 'mpv' parameter must be a scalar but it is {type(mpv)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'mpv' parameter must be a scalar but it is {type(mpv)}"))
     if not isinstance(kappa, Numeric):
-        error = TypeError(f"The 'kappa' parameter must be a scalar but it is {type(kappa)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'kappa' parameter must be a scalar but it is {type(kappa)}"))
     if not isinstance(beta, Numeric):
-        error = TypeError(f"The 'beta' parameter must be a scalar but it is {type(beta)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'beta' parameter must be a scalar but it is {type(beta)}"))
     if not isinstance(amp, Numeric):
-        error = TypeError(f"The 'amp' parameter must be a scalar but it is {type(amp)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'amp' parameter must be a scalar but it is {type(amp)}"))
 
     if not (isinstance(kappa, Numeric) and 0.01 <= kappa <= 12):
-        error = ValueError("The 'kappa' parameter must be a scalar in range 0.01 <= kappa <= 12.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'kappa' parameter must be a scalar in range 0.01 <= kappa <= 12."))
     if not (isinstance(beta, Numeric) and 0 <= beta <= 1):
-        error = ValueError("The 'beta' parameter must be a scalar in range 0 <= beta <= 1.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'beta' parameter must be a scalar in range 0 <= beta <= 1."))
     if not (isinstance(amp, Numeric) and 0 <= amp):
-        error = ValueError("The 'amp' parameter must be a scalar amp >= 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'amp' parameter must be a scalar amp >= 0."))
     if not (isinstance(scaling, Numeric) and 0 <= scaling):
-        error = ValueError("The 'scaling' parameter must be a scalar scaling >= 0.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The 'scaling' parameter must be a scalar scaling >= 0."))
 
     x = np.array(x)
     xInternal = x.copy()
@@ -432,8 +393,6 @@ def _getMPV(x: Iterable[Numeric], y: Iterable[Numeric]) -> tuple[Numeric, Numeri
     cr_pts = np.append(cr_pts, (x[0], x[-1]))
     cr_vals = interpFun(cr_pts)
     if isinstance(cr_vals, list):
-        error = ValueError("The MPV calculation failed. Multiple MPV candidates found.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The MPV calculation failed. Multiple MPV candidates found."))
     max_index = np.argmax(cr_vals)
     return float(cr_pts[max_index]), float(cr_vals[max_index])

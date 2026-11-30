@@ -1,6 +1,7 @@
 from fredtools._typing import *
 from fredtools.MonteCarlo.beamModel import beamModel
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 try:
@@ -59,9 +60,7 @@ def importBeamModel(beamModel: beamModel, fitOrder: PositiveInt | Literal["auto"
     import pandas as pd
 
     if not isinstance(beamModel, ft.beamModel):
-        error = TypeError(f"beamModel must be an instance of ft.beamModel, got {type(beamModel)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"beamModel must be an instance of ft.beamModel, got {type(beamModel)}"))
 
     BeamlineModel = BeamlineModel()
     BeamlineModel.radiation_types = beamModel.radiationType
@@ -78,9 +77,7 @@ def importBeamModel(beamModel: beamModel, fitOrder: PositiveInt | Literal["auto"
 
     # beam convergence flag
     if np.unique(beamModelGate.convergenceX).size != 1 or np.unique(beamModelGate.convergenceY).size != 1:
-        error = ValueError("Beam convergence must be constant for all energies")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("Beam convergence must be constant for all energies"))
 
     BeamlineModel.conv_x = int(np.unique(beamModelGate.convergenceX)[0])
     BeamlineModel.conv_y = int(np.unique(beamModelGate.convergenceY)[0])
@@ -89,9 +86,7 @@ def importBeamModel(beamModel: beamModel, fitOrder: PositiveInt | Literal["auto"
     if fitOrder == "auto":
         fitOrder = len(beamModelGate.index) - 1
     elif not isinstance(fitOrder, int) or fitOrder < 1:
-        error = ValueError(f"fitOrder must be a positive integer, got {fitOrder}")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"fitOrder must be a positive integer, got {fitOrder}"))
 
     BeamlineModel.energy_mean_coeffs = np.polyfit(beamModelGate.index, beamModelGate.Energy, fitOrder).tolist()
     BeamlineModel.energy_spread_coeffs = np.polyfit(beamModelGate.index, beamModelGate.dEnergy, fitOrder).tolist()
@@ -133,9 +128,7 @@ def addMaterials(sim, beamModel: beamModel):
             sim.volume_manager.find_or_build_material(materialName).GetIonisation().SetMeanExcitationEnergy(materialProperties.Ipot * g4_units.eV)
 
         else:
-            error = ValueError(f"Material {materialName} is based on {materialProperties.basedOn}, which is not implemented.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Material {materialName} is based on {materialProperties.basedOn}, which is not implemented."))
 
 
 def generateTimeStamps(spotsInfo: DataFrame, timeSpotDuration: float = 0.1, timeBetweenSpots: float = 0.0, timeBetweenFields: float = 30) -> tuple[list[DateTime], list[DateTime]]:

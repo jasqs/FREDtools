@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -50,26 +51,18 @@ def findSpots(img: SITKImage, DCO: Annotated[Numeric, Field(strict=True, ge=0, l
     ft.ImgAnalyse._imgTypeChecker.isSITK2D(img, raiseError=True)
     # check DCO parameter
     if not isinstance(DCO, Numeric) or DCO <= 0 or DCO >= 1:
-        error = ValueError(f"The value of DCO {DCO} is not correct. It must be a positive scalar between 0 and 1.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value of DCO {DCO} is not correct. It must be a positive scalar between 0 and 1."))
     # check margin parameter (a non-negative scalar or an iterable of non-negative scalars, one per image dimension)
     if isinstance(margin, Numeric):
         marginValues = [margin] * img.GetDimension()
     elif isinstance(margin, Iterable) and not isinstance(margin, str):
         marginValues = list(margin)
     else:
-        error = TypeError(f"The `margin` parameter must be a scalar or an iterable of scalars. The parameter {margin} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The `margin` parameter must be a scalar or an iterable of scalars. The parameter {margin} was used."))
     if len(marginValues) != img.GetDimension() or not all(isinstance(value, Numeric) for value in marginValues):
-        error = TypeError(f"The `margin` parameter must be a scalar or an iterable of {img.GetDimension()} scalars. The parameter {margin} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The `margin` parameter must be a scalar or an iterable of {img.GetDimension()} scalars. The parameter {margin} was used."))
     if any(value < 0 for value in marginValues):
-        error = ValueError(f"The `margin` parameter must be non-negative. The parameter {margin} was used.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The `margin` parameter must be non-negative. The parameter {margin} was used."))
 
     # no spots can be identified in an image without positive values (the threshold at DCO*maximum would accept all voxels or be ill-defined)
     maxValue = ft.getStatistics(img).GetMaximum()
@@ -188,17 +181,11 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | 
 
     # check if pos and vec are both iterable, are vectors and have the same length
     if not isinstance(pos, Iterable) or not isinstance(vec, Iterable):
-        error = TypeError(f"The input `pos` and `vec` must be both iterable.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input `pos` and `vec` must be both iterable."))
     if np.array(pos).ndim != 1 or np.array(vec).ndim != 1:
-        error = TypeError(f"The input `pos` and `vec` must be both one-dimensional vectors.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input `pos` and `vec` must be both one-dimensional vectors."))
     if len(list(pos)) != len(list(vec)):
-        error = TypeError(f"The input `pos` and `vec` must be of the same length.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input `pos` and `vec` must be of the same length."))
 
     # use only the points with values not below the cut level (None means all the points)
     dataRange = None if cutLevel is None else (np.nanmax(np.asarray(vec)) * cutLevel, None)
@@ -215,9 +202,7 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | 
 
             return ft.fit(ft.modelGauss1D, vec, pos, params=params, dataRange=dataRange)
         case _:
-            error = ValueError(f"The method '{method}' can not be recognised. Only 'singleGauss' is available at the moment.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The method '{method}' can not be recognised. Only 'singleGauss' is available at the moment."))
 
 
 def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = None, fixAmplitude: bool = False, fixCenterToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> fitResult:
@@ -328,9 +313,7 @@ def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = None, fixAmpl
 
             return ft.fit(ft.modelGauss2D, img, params=params, dataRange=dataRange)
         case _:
-            error = ValueError(f"The method '{method}' can not be recognised. Only 'singleGauss' is available at the moment.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"The method '{method}' can not be recognised. Only 'singleGauss' is available at the moment."))
 
 
 def _sigmaSquaredModel(pos: NDArray, a: Numeric, b: Numeric, c: Numeric) -> NDArray:
@@ -390,16 +373,10 @@ def fitSigmaSquaredModel(pos: Iterable[Numeric], beamSize: Iterable[Numeric]) ->
 
     # check if pos and beamSize are both iterable, are vectors and have the same length
     if not isinstance(pos, Iterable) or not isinstance(beamSize, Iterable):
-        error = TypeError(f"The input `pos` and `beamSize` must be both iterable.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input `pos` and `beamSize` must be both iterable."))
     if np.array(pos).ndim != 1 or np.array(beamSize).ndim != 1:
-        error = TypeError(f"The input `pos` and `beamSize` must be both one-dimensional vectors.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input `pos` and `beamSize` must be both one-dimensional vectors."))
     if len(list(pos)) != len(list(beamSize)):
-        error = TypeError(f"The input `pos` and `beamSize` must be of the same length.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The input `pos` and `beamSize` must be of the same length."))
 
     return ft.fit(_sigmaSquaredModel, np.array(beamSize)**2, np.array(pos), params={"a": 1.0, "b": 1.0, "c": ft.fitParam(1.0, min=0.0)})

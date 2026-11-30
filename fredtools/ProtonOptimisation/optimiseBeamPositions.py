@@ -1,4 +1,5 @@
 from fredtools._typing import *
+from fredtools._helper import raiseLogged
 
 
 def optimiseBeamPositions(contourPolygon: ShapePolygon, spotDistance: Numeric, algorithm: Literal["regular", "reg", "hexagonal", "hex", "concentric", "con", "delaunay", "del"] = "regular", **kwargs) -> NDArray:
@@ -54,11 +55,11 @@ def optimiseBeamPositions(contourPolygon: ShapePolygon, spotDistance: Numeric, a
 
     # validate contourPolygon
     if not isinstance(contourPolygon, sph.geometry.Polygon):
-        raise TypeError(f"The contour must be an instance of a shapely Polygon class.")
+        raiseLogged(TypeError(f"The contour must be an instance of a shapely Polygon class."))
 
     # validate algorithm
     if not algorithm.lower() in {"regular", "reg", "hexagonal", "hex", "concentric", "con", "delaunay", "del"}:
-        raise ValueError(f"Can not recognise the '{algorithm}' algorithm. Only 'regular', 'hexagonal', 'concentric' or 'delaunay' are possible, of which 'concentric' and 'delaunay' are not implemented yet.")
+        raiseLogged(ValueError(f"Can not recognise the '{algorithm}' algorithm. Only 'regular', 'hexagonal', 'concentric' or 'delaunay' are possible, of which 'concentric' and 'delaunay' are not implemented yet."))
 
     if algorithm.lower() in ["regular", "reg"]:
         beamPositions = optimiseBeamPositionsRegular(contourPolygon, spotDistance, **kwargs)
@@ -210,7 +211,7 @@ def optimiseBeamPositionsHexagonal(contourPolygon: ShapePolygon, spotDistance: N
         Xneg *= np.sqrt(3) / 2
         Xpos *= np.sqrt(3) / 2
     else:
-        raise ValueError("The 'direction' parameter must be 'X' or 'Y'.")
+        raiseLogged(ValueError("The 'direction' parameter must be 'X' or 'Y'."))
 
     x = np.concatenate([Xneg, [0], Xpos]) + contourPolygon.centroid.x
     y = np.concatenate([Yneg, [0], Ypos]) + contourPolygon.centroid.y
@@ -223,7 +224,7 @@ def optimiseBeamPositionsHexagonal(contourPolygon: ShapePolygon, spotDistance: N
         grid[:, 1, (len(Xneg) - 1) :: -2] += spotDistance / 2
         grid[:, 1, (len(Xneg) + 1) :: 2] += spotDistance / 2
     else:
-        raise ValueError("The 'direction' parameter must be 'X' or 'Y'.")
+        raiseLogged(ValueError("The 'direction' parameter must be 'X' or 'Y'."))
     grid = np.stack([grid[:, 0].flatten(), grid[:, 1].flatten()]).T
 
     beamPositionsMultiPoint = sph.geometry.MultiPoint(grid)
@@ -263,7 +264,7 @@ def optimiseBeamPositionsConcentric(contourPolygon: ShapePolygon, spotDistance: 
     --------
     optimiseBeamPositions : Optimise beam positions using various algorithms.
     """
-    raise NotImplementedError("The method is not yet implemented")
+    raiseLogged(NotImplementedError("The method is not yet implemented"))
 
 
 def optimiseBeamPositionsDelaunay(contourPolygon: ShapePolygon, spotDistance: Numeric, **kwargs):
@@ -289,4 +290,4 @@ def optimiseBeamPositionsDelaunay(contourPolygon: ShapePolygon, spotDistance: Nu
     --------
     optimiseBeamPositions : Optimise beam positions using various algorithms.
     """
-    raise NotImplementedError("The method is not yet implemented")
+    raiseLogged(NotImplementedError("The method is not yet implemented"))

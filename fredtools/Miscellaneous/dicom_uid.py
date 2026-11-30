@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -95,9 +96,7 @@ def getSOPInstanceUID(dicomVars: PathLike | DicomDataset | Iterable[PathLike | D
 
         # check if SOPInstanceUID exists in the tags
         if "SOPInstanceUID" not in dicomTags:
-            error = ValueError(f"Cannot find tag 'SOPInstanceUID' in the dicom {_describeDicomVar(dicomVar)}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Cannot find tag 'SOPInstanceUID' in the dicom {_describeDicomVar(dicomVar)}."))
 
         if not dicomTags.SOPInstanceUID.is_valid:
             _logger.warning(f"The SOPInstanceUID '{dicomTags.SOPInstanceUID}' read from the dicom {_describeDicomVar(dicomVar)} is not a valid UID.")
@@ -155,9 +154,7 @@ def getRNReferencedStructureSetUID(dicomVar: PathLike | DicomDataset, displayInf
 
     # check if ReferencedStructureSetSequence exists in the tags and is not empty
     if "ReferencedStructureSetSequence" not in dicomTags or len(dicomTags.ReferencedStructureSetSequence) == 0:
-        error = ValueError(f"Cannot find any 'ReferencedStructureSetSequence' item in the dicom {_describeDicomVar(dicomVar)}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Cannot find any 'ReferencedStructureSetSequence' item in the dicom {_describeDicomVar(dicomVar)}."))
 
     if len(dicomTags.ReferencedStructureSetSequence) > 1:
         _logger.warning(f"The dicom {_describeDicomVar(dicomVar)} contains multiple ReferencedStructureSetSequence items. The first one was used.")
@@ -216,9 +213,7 @@ def getRSReferencedImageUIDs(dicomVar: PathLike | DicomDataset, displayInfo: boo
 
     # check if ReferencedFrameOfReferenceSequence exists in the tags
     if "ReferencedFrameOfReferenceSequence" not in dicomTags:
-        error = ValueError(f"Cannot find tag 'ReferencedFrameOfReferenceSequence' in the dicom {_describeDicomVar(dicomVar)}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Cannot find tag 'ReferencedFrameOfReferenceSequence' in the dicom {_describeDicomVar(dicomVar)}."))
 
     # collect the referenced image UIDs from all frame of reference/study/series items
     ReferencedSOPInstanceUIDs = []
@@ -293,9 +288,7 @@ def getRDReferencedPlanUID(dicomVar: PathLike | DicomDataset, displayInfo: bool 
 
     # check if ReferencedRTPlanSequence exists in the tags and is not empty
     if "ReferencedRTPlanSequence" not in dicomTags or len(dicomTags.ReferencedRTPlanSequence) == 0:
-        error = ValueError(f"Cannot find any 'ReferencedRTPlanSequence' item in the dicom {_describeDicomVar(dicomVar)}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Cannot find any 'ReferencedRTPlanSequence' item in the dicom {_describeDicomVar(dicomVar)}."))
 
     if len(dicomTags.ReferencedRTPlanSequence) > 1:
         _logger.warning(f"The dicom {_describeDicomVar(dicomVar)} contains multiple ReferencedRTPlanSequence items. The first one was used.")
@@ -366,9 +359,7 @@ def getFrameOfReferenceUID(dicomVars: PathLike | DicomDataset | Iterable[PathLik
                 _logger.warning(f"The dicom {_describeDicomVar(dicomVar)} contains multiple ReferencedFrameOfReferenceSequence items. The first one was used.")
             FrameOfReferenceUIDs.append(dicomTags.ReferencedFrameOfReferenceSequence[0].FrameOfReferenceUID)
         else:
-            error = ValueError(f"Cannot find any FrameOfReferenceUID in the dicom {_describeDicomVar(dicomVar)}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Cannot find any FrameOfReferenceUID in the dicom {_describeDicomVar(dicomVar)}."))
 
     if displayInfo:
         _logger.info(f"Read FrameOfReferenceUID from {len(FrameOfReferenceUIDs)} dicom{'' if len(FrameOfReferenceUIDs) == 1 else 's'}.")
@@ -549,9 +540,7 @@ def checkUID_RNtoRD(RNfileName: PathLike, RDfileNames: PathLike | Iterable[PathL
     RDfileNames = [RDfileNames] if isinstance(RDfileNames, PathLike) else list(RDfileNames)
 
     if len(RDfileNames) == 0:
-        error = ValueError("No RD file names were provided.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("No RD file names were provided."))
 
     # read each dicom only once and reuse the tags for the modality validation and the UID queries
     RNtags = _getDicomTags(RNfileName, ["SOPClassUID", "SOPInstanceUID"])
@@ -666,7 +655,7 @@ def _getDicomsInfoIdentity(fileName: str, readFrameOfReferenceUID: bool) -> dict
         FrameOfReferenceUID = None
 
     if not SOPClassUID:
-        raise ValueError(f"Cannot find the SOP Class UID of the dicom file {fileName}.")
+        raiseLogged(ValueError(f"Cannot find the SOP Class UID of the dicom file {fileName}."))
 
     dicomTypeName = SOPClassUID.name
 

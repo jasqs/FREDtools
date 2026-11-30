@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -1028,9 +1029,7 @@ def isPointInside(img: SITKImage, point: PointLike | Iterable[PointLike], displa
 
     # validate the points dimension
     if point.ndim != 2 or point.shape[1] != img.GetDimension():
-        error = ValueError(f"The parameter 'point' must be a point or a list of points of the image dimension size ({img.GetDimension()}) but an array of shape {point.shape} was given.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The parameter 'point' must be a point or a list of points of the image dimension size ({img.GetDimension()}) but an array of shape {point.shape} was given."))
 
     # calculate the continuous indices of the points, i.e. their positions along the axes of the image in the units of voxels
     indexToPoint = _getDirectionArray(img) * np.array(img.GetSpacing())
@@ -1407,9 +1406,7 @@ def compareImgFoROverlap(img1: SITKImage, img2: SITKImage, decimal: int = 3, dis
     ft._imgTypeChecker.isSITK(img2, raiseError=True)
 
     if img1.GetDimension() != img2.GetDimension():
-        error = ValueError(f"The images have different dimensions ({img1.GetDimension()} and {img2.GetDimension()}) and their overlap cannot be determined.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The images have different dimensions ({img1.GetDimension()} and {img2.GetDimension()}) and their overlap cannot be determined."))
     dimension = img1.GetDimension()
 
     # each image occupies the box in which the continuous index along each axis j, i_j = a_j * (p - origin) with a_j being
@@ -1428,9 +1425,7 @@ def compareImgFoROverlap(img1: SITKImage, img2: SITKImage, decimal: int = 3, dis
             b.append(size - 0.5 + rowOrigin)
     result = linprog(c=[0] * dimension + [-1], A_ub=A, b_ub=b, bounds=[(None, None)] * (dimension + 1), method="highs")
     if not result.success:
-        error = RuntimeError(f"The overlap of the images could not be determined: {result.message}")
-        _logger.error(error)
-        raise error
+        raiseLogged(RuntimeError(f"The overlap of the images could not be determined: {result.message}"))
     overlapDepth = float(-result.fun)
     overlap = bool(np.round(overlapDepth, decimals=decimal) > 0)
 

@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -87,9 +88,7 @@ class beamModel:
     def name(self, name: str | None) -> None:
         """Sets the name of the beam model."""
         if name is not None and not isinstance(name, str):
-            error = AttributeError("The name must be a string or None.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The name must be a string or None."))
         self._name = name
 
     @property
@@ -101,9 +100,7 @@ class beamModel:
     def creationTime(self, creationTime: DateTime) -> None:
         """Sets the creation time of the beam model."""
         if not isinstance(creationTime, DateTime):
-            error = AttributeError("The creationTime must be a datetime object.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The creationTime must be a datetime object."))
         self._creationTime = creationTime
 
     @property
@@ -115,9 +112,7 @@ class beamModel:
     def radiationType(self, radiationType: str) -> None:
         """Sets the radiation type."""
         if radiationType not in ["proton", "carbon", "helium"]:
-            error = AttributeError("Only the radiation types ['proton', 'carbon', or 'helium'] are supported now.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("Only the radiation types ['proton', 'carbon', or 'helium'] are supported now."))
         self._radiationType = radiationType
 
     @property
@@ -129,9 +124,7 @@ class beamModel:
     def siteName(self, siteName: str | None) -> None:
         """Sets the name of the site where the beam model was created."""
         if siteName is not None and not isinstance(siteName, str):
-            error = AttributeError("The siteName must be a string or None.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The siteName must be a string or None."))
         self._siteName = siteName
 
     @property
@@ -143,9 +136,7 @@ class beamModel:
     def machineName(self, machineName: str | None) -> None:
         """Sets the name of the machine used for the beam model."""
         if machineName is not None and not isinstance(machineName, str):
-            error = AttributeError("The machineName must be a string or None.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The machineName must be a string or None."))
         self._machineName = machineName
 
     @property
@@ -157,9 +148,7 @@ class beamModel:
     def machineVendor(self, machineVendor: str | None) -> None:
         """Sets the vendor of the machine used for the beam model."""
         if machineVendor is not None and not isinstance(machineVendor, str):
-            error = AttributeError("The machineVendor must be a string or None.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The machineVendor must be a string or None."))
         self._machineVendor = machineVendor
 
     @property
@@ -171,9 +160,7 @@ class beamModel:
     def machineModel(self, machineModel: str | None) -> None:
         """Sets the model of the machine used for the beam model."""
         if machineModel is not None and not isinstance(machineModel, str):
-            error = AttributeError("The machineModel must be a string or None.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The machineModel must be a string or None."))
         self._machineModel = machineModel
 
     @property
@@ -194,9 +181,7 @@ class beamModel:
         takes this information from the distances, but the order [X,Y] must be preserved.
         """
         if not isinstance(spreadingDeviceDistance, tuple) or len(spreadingDeviceDistance) != 2:
-            error = AttributeError("The spreadingDeviceDistance parameter must be a tuple with two elements.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The spreadingDeviceDistance parameter must be a tuple with two elements."))
         self._spreadingDeviceDistance: Tuple[float, float] = spreadingDeviceDistance
 
     @property
@@ -216,9 +201,7 @@ class beamModel:
         source to the isocenter.
         """
         if not isinstance(sourceToAxisDistance, float):
-            error = AttributeError("The sourceToAxisDistance parameter must be a float.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The sourceToAxisDistance parameter must be a float."))
         self._sourceToAxisDistance: float = sourceToAxisDistance
 
     @property
@@ -232,21 +215,13 @@ class beamModel:
     def energyModel(self, energyModel: DataFrame) -> None:
         """Sets the energy model of the beam model."""
         if not isinstance(energyModel, DataFrame):
-            error = AttributeError("The energyModel parameter must be a DataFrame.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The energyModel parameter must be a DataFrame."))
         if not {"nomEnergy", "Energy", "dEnergy"}.issubset(energyModel.reset_index().keys()):
-            error = AttributeError("The energy definition of the energyModel DataFrame must contain at least the columns ['nomEnergy', 'Energy', 'dEnergy'].")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The energy definition of the energyModel DataFrame must contain at least the columns ['nomEnergy', 'Energy', 'dEnergy']."))
         if not {"aX", "bX", "cX", "aY", "bY", "cY"}.issubset(energyModel.reset_index().keys()):
-            error = AttributeError("The beam envelope (propagation) definition should be based on the sigma squared model so the DataFrame must contain the columns ['aX', 'bX', 'cX', 'aY', 'bY', 'cY'].")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The beam envelope (propagation) definition should be based on the sigma squared model so the DataFrame must contain the columns ['aX', 'bX', 'cX', 'aY', 'bY', 'cY']."))
         if "scalingFactor" not in energyModel.reset_index().keys():
-            error = AttributeError("The dosimetric calibration of the energy model must contain the 'scalingFactor' column.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The dosimetric calibration of the energy model must contain the 'scalingFactor' column."))
 
         energyModel = energyModel.copy()
         energyModel = energyModel.reset_index().set_index("nomEnergy")
@@ -273,9 +248,7 @@ class beamModel:
     def interpolation(self, interpolation: Literal['linear', 'nearest', 'spline']) -> None:
         """Sets the interpolation method used for the energy model."""
         if interpolation not in ["linear", "nearest", "spline"]:
-            error = AttributeError("The interpolation parameter must be one of ['linear', 'nearest', 'spline'].")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The interpolation parameter must be one of ['linear', 'nearest', 'spline']."))
         self._interpolation: Literal['linear', 'nearest', 'spline'] = interpolation
 
     @property
@@ -287,9 +260,7 @@ class beamModel:
     def splineOrder(self, splineOrder: Annotated[int, Field(strict=True, ge=1, le=5)]) -> None:
         """Sets the order of the spline used for the energy model."""
         if not isinstance(splineOrder, int) or splineOrder < 1 or splineOrder > 5:
-            error = AttributeError("The splineOrder parameter must be an integer between 1 and 5.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The splineOrder parameter must be an integer between 1 and 5."))
         self._splineOrder: Annotated[int, Field(strict=True, ge=1, le=5)] = splineOrder
 
     def interpolateBeamModel(self, nomEnergy: Numeric | Iterable[Numeric]) -> DataFrame:
@@ -336,9 +307,7 @@ class beamModel:
 
         # check if the beam model was defined
         if self._energyModel is None:
-            error = AttributeError("The beam model was not defined. Please set the energy model first.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The beam model was not defined. Please set the energy model first."))
 
         # check if all given nomEnergy are in range of the beam model
         if np.array(nomEnergy).min() < self._energyModel.index.min() or np.array(nomEnergy).max() > self._energyModel.index.max():
@@ -346,8 +315,7 @@ class beamModel:
                 error = ValueError(f"The nominal energy {nomEnergy[0]} is outside the beam model nominal energy range {self._energyModel.index.min()}-{self._energyModel.index.max()}.")
             else:
                 error = ValueError(f"The range of nominal energies for interpolation is {np.array(nomEnergy).min()}-{np.array(nomEnergy).max()} and it is outside the beam model nominal energy range {self._energyModel.index.min()}-{self._energyModel.index.max()}.")
-            _logger.error(error)
-            raise error
+            raiseLogged(error)
 
         # interpolate each parameter of the beam model with a given interpolation method
         beamModelEnergyInterp = {}
@@ -371,13 +339,9 @@ class beamModel:
     def rsModel(self, rsModel: DataFrame) -> None:
         """Sets the range shifter model of the beam model."""
         if not isinstance(rsModel, DataFrame):
-            error = AttributeError("The rsModel parameter must be a DataFrame.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The rsModel parameter must be a DataFrame."))
         if not {"name", "L", "material"}.issubset(rsModel.reset_index().keys()):
-            error = AttributeError("The rsModel DataFrame must contain at least the 'name', 'L', and 'material' columns.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The rsModel DataFrame must contain at least the 'name', 'L', and 'material' columns."))
 
         rsModel = rsModel.copy()
 
@@ -404,14 +368,10 @@ class beamModel:
     def materials(self, materials: DataFrame) -> None:
         """Sets the materials used in the beam model."""
         if not isinstance(materials, DataFrame):
-            error = AttributeError("The materials parameter must be a DataFrame.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The materials parameter must be a DataFrame."))
 
         if not {"name", "density", "basedOn"}.issubset(materials.reset_index().keys()):
-            error = AttributeError("The materials DataFrame must contain at least the 'name', 'density', and 'basedOn' columns.")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The materials DataFrame must contain at least the 'name', 'density', and 'basedOn' columns."))
 
         materials = materials.copy()
         self._materials = materials.set_index("name")
@@ -499,9 +459,7 @@ class beamModel:
 
         beamModelEnergy = beamModel["Energy"].reset_index()
         if not {"nomEnergy", "Energy", "dEnergy", "alphaX", "betaX", "epsilonX", "alphaY", "betaY", "epsilonY", "scalingFactor"}.issubset(beamModelEnergy.keys()):
-            error = AttributeError("The energy model imported from YAML must contain the columns ['nomEnergy', 'Energy', 'dEnergy', 'alphaX', 'betaX', 'epsilonX', 'alphaY', 'betaY', 'epsilonY', 'scalingFactor'].")
-            _logger.error(error)
-            raise error
+            raiseLogged(AttributeError("The energy model imported from YAML must contain the columns ['nomEnergy', 'Energy', 'dEnergy', 'alphaX', 'betaX', 'epsilonX', 'alphaY', 'betaY', 'epsilonY', 'scalingFactor']."))
 
         aX, bX, cX = twiss2SigmaSquared(beamModelEnergy["epsilonX"], beamModelEnergy["alphaX"], beamModelEnergy["betaX"])
         aY, bY, cY = twiss2SigmaSquared(beamModelEnergy["epsilonY"], beamModelEnergy["alphaY"], beamModelEnergy["betaY"])
@@ -694,17 +652,13 @@ class beamModel:
         """
         import pickle as pkl
         if not os.path.exists(fileName):
-            error = FileNotFoundError(f"The file {fileName} does not exist.")
-            _logger.error(error)
-            raise error
+            raiseLogged(FileNotFoundError(f"The file {fileName} does not exist."))
 
         with open(fileName, "rb") as f:
             beamModel = pkl.load(f)
 
         if not isinstance(beamModel, cls):
-            error = TypeError(f"The file {fileName} does not contain a valid beamModel object.")
-            _logger.error(error)
-            raise error
+            raiseLogged(TypeError(f"The file {fileName} does not contain a valid beamModel object."))
 
         return beamModel
 
@@ -779,9 +733,7 @@ def sigmaSquared2Twiss(a: Numeric | Iterable[Numeric], b: Numeric | Iterable[Num
 
     epsilonSquared = np.asarray(a) * np.asarray(c) - (np.asarray(b)**2) / 4
     if np.any(epsilonSquared < 0):
-        error = ValueError("The calculated epsilon squared is negative. This may indicate that the input parameters do not represent a valid beam propagation model.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError("The calculated epsilon squared is negative. This may indicate that the input parameters do not represent a valid beam propagation model."))
 
     epsilon = np.real(np.sqrt(epsilonSquared))
     alpha = -np.asarray(b) / (2 * epsilon)
@@ -937,26 +889,20 @@ def interpolateBeamModel(beamModel: DataFrame, nomEnergy: Numeric | Iterable[Num
 
     # validate the interpolation method
     if not interpolation.lower() in ["linear", "nearest", "spline"]:
-        error = ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported."))
 
     interp = interpolation.lower()
 
     # set the proper interpolation method for spline
     if interp == "spline":
         if splineOrder > 5 or splineOrder < 1:
-            error = ValueError(f"Spline order must be in range 1-5.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Spline order must be in range 1-5."))
         else:
             interp = splineOrder
 
     # check if all given nomEnergy are in range of the beam model
     if np.array(nomEnergy).min() < beamModel.index.min() or np.array(nomEnergy).max() > beamModel.index.max():
-        error = ValueError(f"The range of nominal energies for interpolation is {np.array(nomEnergy).min()}-{np.array(nomEnergy).max()} and it is outside the beam model nominal energy range {beamModel.index.min()}-{beamModel.index.max()}.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The range of nominal energies for interpolation is {np.array(nomEnergy).min()}-{np.array(nomEnergy).max()} and it is outside the beam model nominal energy range {beamModel.index.min()}-{beamModel.index.max()}."))
 
     # interpolate each parameter of the beam model with a given interpolation method
     beamModelEnergyInterp = {}
@@ -1004,15 +950,11 @@ def calcRaysVectors(targetPoint: Iterable[Numeric] | Iterable[Iterable[Numeric]]
         raysTarget = np.expand_dims(raysTarget, 0)
 
     if raysTarget.shape[1] != 3 or raysTarget.ndim != 2:
-        error = AttributeError("The targetPoint parameter must be an iterable of shape Nx3.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError("The targetPoint parameter must be an iterable of shape Nx3."))
 
     # validate SAD
     if not isinstance(SAD, Iterable) or len(list(SAD)) != 2:
-        error = AttributeError("The SAD parameter must be an iterable with two elements.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError("The SAD parameter must be an iterable with two elements."))
 
     raysPosition = np.zeros((raysTarget.shape[0], 3), dtype=np.float64)
     SAD = list(SAD)

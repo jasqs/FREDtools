@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -56,7 +57,7 @@ def writeMHD(img: SITKImage, filePath: PathLike, singleFile: bool = True, overwr
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
     if os.path.exists(filePath) and not overwrite:
-        raise ValueError(f"{filePath} file already exists.")
+        raiseLogged(ValueError(f"{filePath} file already exists."))
 
     # remove empty metadata keys (empty metadata keys raise a warning of SimpleITK)
     for MetaDataKey in img.GetMetaDataKeys():
@@ -86,11 +87,9 @@ def writeMHD(img: SITKImage, filePath: PathLike, singleFile: bool = True, overwr
             # remove raw/zraw file
             os.remove(rawFileName)
         except IOError as error:
-            _logger.error(error)
-            raise error
+            raiseLogged(error)
         except ValueError as error:
-            _logger.error(error)
-            raise error
+            raiseLogged(error)
 
     if displayInfo:
         _logger.info(ft.ImgAnalyse.imgInfo._displayImageInfo(img))

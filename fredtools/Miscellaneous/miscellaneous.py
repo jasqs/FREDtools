@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 re_number: str = r"[-+]?[\d]+\.?[\d]*[Ee]?(?:[-+]?[\d]+)?"
@@ -42,16 +43,12 @@ def mergePDF(PDFFileNames: Iterable[PathLike], mergedPDFFileName: PathLike, remo
 
     # check if it is a single string
     if isinstance(PDFFileNames, PathLike):
-        error = TypeError(f"The variable 'PDFFileNames' must be a list of strings but a single string was given.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The variable 'PDFFileNames' must be a list of strings but a single string was given."))
 
     # check if all files to be merged exist
     for PDFFileName in PDFFileNames:
         if not os.path.exists(PDFFileName):
-            error = FileNotFoundError(f"The file {PDFFileName} does not exist.")
-            _logger.error(error)
-            raise error
+            raiseLogged(FileNotFoundError(f"The file {PDFFileName} does not exist."))
 
     mergedPDF = pymupdf.open()
 
@@ -125,13 +122,9 @@ def getHistogram(dataX: Iterable[Numeric], dataY: Iterable[Numeric] | None = Non
     from collections.abc import Iterable
 
     if not isinstance(dataX, Iterable):
-        error = TypeError(f"The variable 'dataX' is not an iterable. It must be a 1D iterable.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The variable 'dataX' is not an iterable. It must be a 1D iterable."))
     if dataY is not None and not isinstance(dataY, Iterable):
-        error = TypeError(f"The variable 'dataY' is not an iterable. It must be a 1D iterable.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The variable 'dataY' is not an iterable. It must be a 1D iterable."))
 
     # convert dataX to ndarray if needed
     if not isinstance(dataX, np.ndarray):
@@ -139,9 +132,7 @@ def getHistogram(dataX: Iterable[Numeric], dataY: Iterable[Numeric] | None = Non
 
     # check if dataX is 1D array
     if dataX.ndim != 1:
-        error = ValueError(f"The parameter 'dataX' must be a 1D iterable, e.g. a single column pandas DataFrame, 1D list or tuple, etc.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The parameter 'dataX' must be a 1D iterable, e.g. a single column pandas DataFrame, 1D list or tuple, etc."))
 
     # convert dataY to ndarray if needed
     if dataY is not None and not isinstance(dataY, np.ndarray):
@@ -149,15 +140,11 @@ def getHistogram(dataX: Iterable[Numeric], dataY: Iterable[Numeric] | None = Non
 
     # check if dataY is 1D array
     if dataY is not None and dataY.ndim != 1:
-        error = ValueError(f"The parameter 'dataY' must be a 1D iterable, e.g. a single column pandas DataFrame, 1D list or tuple, etc.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The parameter 'dataY' must be a 1D iterable, e.g. a single column pandas DataFrame, 1D list or tuple, etc."))
 
     # check if dataY is of the same length as dataX
     if dataY is not None and len(dataX) != len(dataY):
-        error = ValueError(f"The length of the 'dataY' iterable must be the same as the length of the 'dataX' iterable but they have {len(dataY)} and {len(dataX)} lengths, respectively.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The length of the 'dataY' iterable must be the same as the length of the 'dataX' iterable but they have {len(dataY)} and {len(dataX)} lengths, respectively."))
 
     # create bins if not given
     if bins is None:
@@ -166,15 +153,11 @@ def getHistogram(dataX: Iterable[Numeric], dataY: Iterable[Numeric] | None = Non
 
     # validate kind parameter
     if dataY is not None and kind not in ["sum", "mean", "std", "median", "min", "max", "mean-std", "mean+std"]:
-        error = ValueError(f"The value of 'kind' parameter must be 'sum', 'mean', 'std', 'median', 'mean-std', 'mean+std', 'min' or 'max' but '{kind}' was given.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The value of 'kind' parameter must be 'sum', 'mean', 'std', 'median', 'mean-std', 'mean+std', 'min' or 'max' but '{kind}' was given."))
 
     # make sure that bins is iterable
     if not isinstance(bins, Iterable):
-        error = TypeError(f"The variable 'bins' is not an iterable. It must be a 1D iterable.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The variable 'bins' is not an iterable. It must be a 1D iterable."))
 
     # creates a histogram for dataX
     hist = list(np.histogram(dataX, bins=np.asarray(bins)))[::-1]
@@ -379,19 +362,13 @@ def roundToMultiple(values: Numeric | Iterable[Numeric], roundNumber: Numeric) -
 
     # check if values is a scalar or an iterable of scalars
     if isinstance(values, str) or not (isinstance(values, Numeric) or isinstance(values, Iterable)):
-        error = TypeError(f"The 'values' parameter must be a scalar or an iterable of scalars but it is {type(values)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'values' parameter must be a scalar or an iterable of scalars but it is {type(values)}"))
 
     # check if roundNumber is a positive scalar
     if not isinstance(roundNumber, Numeric):
-        error = TypeError(f"The 'roundNumber' parameter must be a scalar but it is {type(roundNumber)}")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The 'roundNumber' parameter must be a scalar but it is {type(roundNumber)}"))
     if not roundNumber > 0:
-        error = ValueError(f"The 'roundNumber' parameter must be a positive scalar but {roundNumber} was given.")
-        _logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The 'roundNumber' parameter must be a positive scalar but {roundNumber} was given."))
 
     # round to the nearest multiple of roundNumber and remove the floating-point representation noise
     rounded = np.round(np.round(np.asarray(values, dtype=float) / roundNumber) * roundNumber, decimals=15)
@@ -458,9 +435,7 @@ def getLineFromFile(pattern: str, fileName: PathLike, kind: Literal['all', 'firs
 
     # validate kind
     if kind.lower() not in {"first", "last", "all"}:
-        error = AttributeError(f"Unrecognised kind = '{kind}' parameter. Only 'first', 'last', and 'all' are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(AttributeError(f"Unrecognised kind = '{kind}' parameter. Only 'first', 'last', and 'all' are supported."))
 
     with open(fileName, "r") as f:
         fileLines = f.readlines()

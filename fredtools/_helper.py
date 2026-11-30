@@ -101,9 +101,7 @@ def setSITKInterpolator(interpolation: Literal['linear', 'nearest', 'spline'] = 
             interpolator = sitk.sitkNearestNeighbor
         case "spline":
             if splineOrder > 5 or splineOrder < 1:
-                error = ValueError(f"Spline order must be in range 1-5.")
-                _logger.error(error)
-                raise error
+                raiseLogged(ValueError(f"Spline order must be in range 1-5."))
             match splineOrder:
                 case 1:
                     interpolator = sitk.sitkBSpline1
@@ -116,9 +114,7 @@ def setSITKInterpolator(interpolation: Literal['linear', 'nearest', 'spline'] = 
                 case 5:
                     interpolator = sitk.sitkBSpline5
         case _:
-            error = ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported."))
 
     _logger.debug(f"Setting SimpleITK interpolation method to '{interpolation}'" + (f" with spline order {splineOrder}." if interpolation.lower() == "spline" else "."))
     return interpolator
@@ -284,17 +280,13 @@ def getSITKPixelID(dtype: DTypeLike, vector: bool = False) -> int:
 
     # numpy interprets None as float64, which might be misleading
     if dtype is None:
-        error = TypeError("The data type cannot be None.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError("The data type cannot be None."))
 
     # SimpleITK images always use the native byte order, so e.g. '>f4' is converted to float32
     try:
         dtypeNP = np.dtype(dtype).newbyteorder("=")
     except TypeError:
-        error = TypeError(f"The data type '{dtype}' cannot be interpreted as a numpy data type.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The data type '{dtype}' cannot be interpreted as a numpy data type."))
 
     # SimpleITK has no boolean pixel type, a boolean image is a uint8 image with 0/1 values
     if dtypeNP == np.bool_:
@@ -315,9 +307,7 @@ def getSITKPixelID(dtype: DTypeLike, vector: bool = False) -> int:
     }
 
     if dtypeNP not in pixelIDs:
-        error = TypeError(f"The data type '{dtypeNP}' is not supported. Only {', '.join([str(dtypeSupported) for dtypeSupported in pixelIDs])} and bool are supported.")
-        _logger.error(error)
-        raise error
+        raiseLogged(TypeError(f"The data type '{dtypeNP}' is not supported. Only {', '.join([str(dtypeSupported) for dtypeSupported in pixelIDs])} and bool are supported."))
 
     pixelID = pixelIDs[dtypeNP][1 if vector else 0]
 
@@ -383,17 +373,13 @@ def get1DInterpolator(x: Iterable[Numeric], y: Iterable[Numeric], interpolation:
             interpolator = nearest1Dinterpolator(x, y)
         case "spline":
             if splineOrder > 5 or splineOrder < 1:
-                error = ValueError(f"Spline order must be in range 1-5.")
-                _logger.error(error)
-                raise error
+                raiseLogged(ValueError(f"Spline order must be in range 1-5."))
             interpolator = make_interp_spline(x, y, k=splineOrder)
             match splineOrder:
                 case 1:
                     _logger.info("The spline order 1 is equivalent to 'linear' interpolation type.")
         case _:
-            error = ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported.")
-            _logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Interpolation type '{interpolation}' cannot be recognised. Only 'linear', 'nearest' and 'spline' are supported."))
 
     # _logger.debug(f"Setting 1D interpolation method to '{interpolation}'" + (f" with spline order {splineOrder}." if interpolation.lower() == "spline" else "."))
     return interpolator

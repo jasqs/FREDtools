@@ -1,5 +1,6 @@
 from fredtools._typing import *
 from fredtools import getLogger
+from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
@@ -48,16 +49,16 @@ def convertCTtoWER(img: SITKImage, HU: ArrayLike, WER: ArrayLike, displayInfo: b
 
     # validate HU and WET vectors
     if not len(HU) == len(WER):
-        raise ValueError(f"The length of 'HU' must be equal to the length of 'WER'.")
+        raiseLogged(ValueError(f"The length of 'HU' must be equal to the length of 'WER'."))
 
     # get CT statistics
     statCT = ft.getStatistics(img)
 
     # validate HU table against img
     if statCT.GetMinimum() < np.array(HU).min():
-        raise ValueError(f"Minimum HU value of the img is {statCT.GetMinimum()} but HU table starts from value {np.array(HU).min()}.")
+        raiseLogged(ValueError(f"Minimum HU value of the img is {statCT.GetMinimum()} but HU table starts from value {np.array(HU).min()}."))
     if statCT.GetMaximum() > np.array(HU).max():
-        raise ValueError(f"Maximum HU value of the img is {statCT.GetMaximum()} but HU table ends with value {np.array(HU).max()}.")
+        raiseLogged(ValueError(f"Maximum HU value of the img is {statCT.GetMaximum()} but HU table ends with value {np.array(HU).max()}."))
 
     # prepare HU to WER conversion for each HU value
     HU = np.array(HU)
@@ -138,13 +139,13 @@ def calcWETfromWER(imgWER: SITKImage, SAD: Iterable[Numeric], imgMask: SITKImage
     ft._imgTypeChecker.isSITK3D(imgMask, raiseError=True)
     ft._imgTypeChecker.isSITK_maskBinary(imgMask, raiseError=True)
     if not ft.compareImgFoR(imgWER, imgMask):
-        raise AttributeError("Both 'imgWER' and 'imgMask' must have the same FoR.")
+        raiseLogged(AttributeError("Both 'imgWER' and 'imgMask' must have the same FoR."))
 
     # check SAD
     if isinstance(SAD, str) and SAD.lower() in ["parallel", "par"]:
-        raise ValueError("The parallel beam has not been implemented yet.")
+        raiseLogged(ValueError("The parallel beam has not been implemented yet."))
     if len(SAD) != 2:
-        raise AttributeError("The 'SAD' parameter must be a 2-element iterable.")
+        raiseLogged(AttributeError("The 'SAD' parameter must be a 2-element iterable."))
 
     # get the number of CPUs to be used for computation
     CPUNo = ft.getCPUNo(ft.CPUNO)
@@ -304,13 +305,13 @@ def generateIsoLayers(minRange: Numeric, maxRange: Numeric, beamParams: DataFram
     # validate if required columns exist in beamParams
     requiredColumns = {"nomEnergy", "rangeProx", "rangeDist"}
     if not requiredColumns.issubset(beamParams.columns):
-        raise ValueError(f"Missing columns or wrong column names in 'beamParams'.")
+        raiseLogged(ValueError(f"Missing columns or wrong column names in 'beamParams'."))
 
     # validate nomRanges
     if beamParams.rangeProx.min() > minRange:
-        raise ValueError(f"Minimum value in the nomRange is {beamParams.rangeProx.min()} mm, but it was requested to generate iso ranges from range {minRange} mm.")
+        raiseLogged(ValueError(f"Minimum value in the nomRange is {beamParams.rangeProx.min()} mm, but it was requested to generate iso ranges from range {minRange} mm."))
     if beamParams.rangeDist.max() < maxRange:
-        raise ValueError(f"Maximum value in the nomRange is {beamParams.rangeDist.max()} mm, but it was requested to generate iso ranges up to range {maxRange} mm.")
+        raiseLogged(ValueError(f"Maximum value in the nomRange is {beamParams.rangeDist.max()} mm, but it was requested to generate iso ranges up to range {maxRange} mm."))
 
     rangeDist2rangeProx = make_interp_spline(beamParams.rangeDist, beamParams.rangeProx, k=3)
     rangeDist2nomEnergy = make_interp_spline(beamParams.rangeDist, beamParams.nomEnergy, k=3)
