@@ -37,21 +37,19 @@ def _isInmFRED(fileName: PathLike, raiseError: bool = False) -> bool:
             InmFREDVersion = InmFREDVersion/10
         if InmFREDVersion == 0 or InmFREDVersion > 10:
             if raiseError:
-                raise TypeError(f"The file is not a proper FRED influence matrix file.")
+                raise TypeError(f"The file '{fileName}' is not a proper FRED influence matrix file.")
             else:
                 return False
         else:
             return True
     except TypeError as error:
         if raiseError:
-            _logger.error(f"Error reading the version of the Inm file '{fileName}': {error}")
-            raise error
+            raiseLogged(error)
         else:
             return False
     except FileNotFoundError as error:
         if raiseError:
-            _logger.error(f"Error reading the version of the Inm file '{fileName}': {error}")
-            raise error
+            raiseLogged(error)
         else:
             return False
 

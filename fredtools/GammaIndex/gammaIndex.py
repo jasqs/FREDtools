@@ -40,9 +40,7 @@ def _loadLibFredGI() -> Any:
     try:
         libFredGI = ctypes.CDLL(libPath)
     except OSError as loadError:
-        error = OSError(f"The gamma index library {libPath} could not be loaded on this platform ({sys.platform}): {loadError}")
-        _logger.error(error)
-        raise error from loadError
+        raiseLogged(OSError(f"The gamma index library {libPath} could not be loaded on this platform ({sys.platform}): {loadError}"))
 
     # argument and return types of the library functions (all return an int: 0 or an error code, or true/false)
     mapArgtypes = [ndpointer(ctypes.c_int, flags="C_CONTIGUOUS"),  # number of voxels

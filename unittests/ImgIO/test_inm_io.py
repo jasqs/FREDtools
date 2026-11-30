@@ -39,8 +39,18 @@ class test_isInmFRED(unittest.TestCase):
                     self.assertTrue(ft.ImgIO.inm_io._isInmFRED(filePath))
                 else:
                     self.assertFalse(ft.ImgIO.inm_io._isInmFRED(filePath))
-                    with self.assertRaises(TypeError):
+                    with self.assertLogs(ft.ImgIO.inm_io._logger, level="ERROR") as logs, self.assertRaises(TypeError) as raised:
                         ft.ImgIO.inm_io._isInmFRED(filePath, raiseError=True)
+                    self.assertEqual(str(raised.exception), f"The file '{filePath}' is not a proper FRED influence matrix file.")
+                    self.assertEqual([record.getMessage() for record in logs.records], [str(raised.exception)])
+
+    def test_isInmFRED_missing_file(self):
+        filePath = self.testDir.joinpath("missingFile.bin")
+        self.assertFalse(ft.ImgIO.inm_io._isInmFRED(filePath))
+        with self.assertLogs(ft.ImgIO.inm_io._logger, level="ERROR") as logs, self.assertRaises(FileNotFoundError) as raised:
+            ft.ImgIO.inm_io._isInmFRED(filePath, raiseError=True)
+        self.assertEqual([record.getMessage() for record in logs.records], [str(raised.exception)])
+        self.assertIn(str(filePath), str(raised.exception))
 
 
 class test_getInmFREDInfo(unittest.TestCase):

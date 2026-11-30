@@ -172,6 +172,15 @@ class test_getCPUNo(unittest.TestCase):
         with self.assertRaises(ValueError):
             ft.getCPUNo(-1)
 
+    def test_getCPUNo_error_logged(self):
+        """The error is logged with the logger of the module, as coming from getCPUNo."""
+        for CPUNo in [-1, 0, 2.5, "all"]:
+            with self.subTest(CPUNo=CPUNo):
+                with self.assertLogs(ft.Miscellaneous.miscellaneous._logger, level="ERROR") as logs, self.assertRaises(ValueError) as raised:
+                    ft.getCPUNo(CPUNo)  # type: ignore
+                self.assertEqual(len(logs.records), 1)
+                self.assertEqual((logs.records[0].name, logs.records[0].funcName, logs.records[0].getMessage()), ("fredtools.Miscellaneous.miscellaneous", "getCPUNo", str(raised.exception)))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -494,15 +494,11 @@ def getCPUNo(CPUNo: Literal["auto"] | NonNegativeInt = "auto") -> NonNegativeInt
         or the `CPUNo` parameter cannot be recognised.
     """
     from os import cpu_count
-    import fredtools as ft
-    logger = ft.getLogger()
 
     if isinstance(CPUNo, str) and CPUNo.lower() in ["auto"]:
         CPUNumber = cpu_count()
         if not CPUNumber:
-            error = ValueError(f"Could not get the number of CPUs with os.cpu_count() routine.")
-            logger.error(error)
-            raise error
+            raiseLogged(ValueError(f"Could not get the number of CPUs with os.cpu_count() routine."))
         else:
             return CPUNumber
 
@@ -510,6 +506,4 @@ def getCPUNo(CPUNo: Literal["auto"] | NonNegativeInt = "auto") -> NonNegativeInt
         return CPUNo
 
     else:
-        error = ValueError(f"The parameter CPUno '{CPUNo}' cannot be recognised. Only a positive integer or 'auto' are possible.")
-        logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"The parameter CPUno '{CPUNo}' cannot be recognised. Only a positive integer or 'auto' are possible."))

@@ -1,4 +1,5 @@
 from fredtools._typing import SITKImage
+from fredtools._helper import raiseLogged
 
 
 def _generatePositionString(pos: tuple[float, ...], description: str = "position") -> str:
@@ -78,13 +79,9 @@ def _generateExtentString(axisExtent: tuple[float, float]) -> str:
         Formatted string
     """
     import numpy as np
-    import fredtools as ft
-    logger = ft.getLogger(__name__)
 
     if not len(axisExtent) == 2:
-        error = ValueError(f"Extent of a single axis must be of length 2 and is {len(axisExtent)}.")
-        logger.error(error)
-        raise error
+        raiseLogged(ValueError(f"Extent of a single axis must be of length 2 and is {len(axisExtent)}."))
     extentString = "[ {:12f} , {:12f} ] => {:12f}".format(axisExtent[0], axisExtent[1], np.abs(np.diff(axisExtent)[0]))
     return extentString
 

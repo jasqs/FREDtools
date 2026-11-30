@@ -103,14 +103,12 @@ def showSlice(ax: Axes, imgBack: SITKImage | None = None, imgFront: SITKImage | 
     # determine colormap
     try:
         cmapBackColormap = plt.get_cmap(cmapBack)
-    except ValueError as e:
-        _logger.error(f"Cannot recognise cmapBack colormap {cmapBack}.")
-        raise e
+    except ValueError:
+        raiseLogged(ValueError(f"Cannot recognise cmapBack colormap {cmapBack}."))
     try:
         cmapFrontColormap = plt.get_cmap(cmapFront)
-    except ValueError as e:
-        _logger.error(f"Cannot recognise cmapFront colormap {cmapFront}.")
-        raise e
+    except ValueError:
+        raiseLogged(ValueError(f"Cannot recognise cmapFront colormap {cmapFront}."))
 
     # determine vmax
     if imgBack and not vmaxBack:
@@ -315,14 +313,12 @@ class showSlices:
         # determine colormap
         try:
             self.cmapBack = plt.get_cmap(cmapBack)
-        except ValueError as e:
-            _logger.error(f"Cannot recognise cmapBack colormap {cmapBack}.")
-            raise e
+        except ValueError:
+            raiseLogged(ValueError(f"Cannot recognise cmapBack colormap {cmapBack}."))
         try:
             self.cmapFront = plt.get_cmap(cmapFront)
-        except ValueError as e:
-            _logger.error(f"Cannot recognise cmapFront colormap {cmapFront}.")
-            raise e
+        except ValueError:
+            raiseLogged(ValueError(f"Cannot recognise cmapFront colormap {cmapFront}."))
 
         # make colorbar
         axCB = self.fig.add_axes((self.axs[2].get_position().x1 + self.axs[2].get_position().width * 0.1, self.axs[2].get_position().y0, self.axs[2].get_position().width * 0.05, self.axs[2].get_position().height))

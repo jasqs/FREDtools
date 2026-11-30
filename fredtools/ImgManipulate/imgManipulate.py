@@ -246,7 +246,7 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
     if not np.all(np.min(np.abs(np.asarray(StructurePolygonsDepths)[:, np.newaxis] - imgMaskBaseDepths[np.newaxis, :]), axis=1) < 1e-3):
         error = RuntimeError(f"Not all depths defined in contour are represented in the created mask.")
         _logger.debug(str(error) + f" Structure depths: {StructurePolygonsDepths}, Mask depths: {imgMaskBaseDepths}")
-        raise error
+        raiseLogged(error)
 
     # Crop the structure polygons to fit in the image mask
     imgMaskExtent = ft.getExtent(imgMaskBase)
@@ -297,20 +297,16 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
         try:
             imgMask = ft.floatingToBinaryMask(imgMask, threshold=areaFraction)
         except TypeError:
-            error = RuntimeError("The structure was mapped but the binary mask is incorrect.")
-            _logger.error(error)
             _logger.debug(ft.ImgAnalyse.imgInfo._displayImageInfo(imgMask))
-            raise error
+            raiseLogged(RuntimeError("The structure was mapped but the binary mask is incorrect."))
     else:
         imgMask = sitk.Cast(imgMask, sitk.sitkFloat64)
         # make sure the image is a floating mask
         try:
             ft._imgTypeChecker.isSITK_maskFloating(imgMask, raiseError=True)
         except TypeError:
-            error = RuntimeError("The structure was mapped but the floating mask is incorrect.")
-            _logger.error(error)
             _logger.debug(ft.ImgAnalyse.imgInfo._displayImageInfo(imgMask))
-            raise error
+            raiseLogged(RuntimeError("The structure was mapped but the floating mask is incorrect."))
 
     # set additional metadata
     imgMask.SetMetaData("ROIColor", str(StructInfo["Color"]))

@@ -691,6 +691,16 @@ class test__libFredGIFileName(unittest.TestCase):
                 with self.assertRaises(OSError):
                     ft.calcGammaIndex(imgGauss, imgGauss, DD=2, DTA=2, DCO=0.05, DDType="global")
 
+    def test__loadLibFredGI_notLoaded(self):
+        # the error of a library which cannot be loaded is logged, and the error of the system is kept as its context
+        from unittest import mock
+        with mock.patch("ctypes.CDLL", side_effect=OSError("cannot open shared object file")):
+            with self.assertLogs(ft.GammaIndex.gammaIndex._logger, level="ERROR") as logs, self.assertRaises(OSError) as raised:
+                ft.GammaIndex.gammaIndex._loadLibFredGI()
+        self.assertRegex(str(raised.exception), r"^The gamma index library .* could not be loaded on this platform \(.*\): cannot open shared object file$")
+        self.assertEqual([record.getMessage() for record in logs.records], [str(raised.exception)])
+        self.assertEqual(str(raised.exception.__context__), "cannot open shared object file")
+
 
 if __name__ == '__main__':
     unittest.main()
