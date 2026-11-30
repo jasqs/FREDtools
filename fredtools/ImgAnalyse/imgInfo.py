@@ -29,16 +29,16 @@ def _generatePositionString(pos: tuple[float, ...], description: str = "position
     return posStr
 
 
-def _generateSpatialCentresString(pixelCentres: tuple[float, ...]) -> str:
-    """Generate voxels' centres string
+def _generateSpatialCentersString(pixelCenters: tuple[float, ...]) -> str:
+    """Generate voxels' centers string
 
-    The function generates a formatted string with voxels' centres in one direction.
+    The function generates a formatted string with voxels' centers in one direction.
     This routine is useful for displaying image information.
 
     Parameters
     ----------
-    pixelCentres : array_like
-        A one-dimensional, array-like object of centres to be converted to a string.
+    pixelCenters : array_like
+        A one-dimensional, array-like object of centers to be converted to a string.
 
     Returns
     -------
@@ -46,19 +46,19 @@ def _generateSpatialCentresString(pixelCentres: tuple[float, ...]) -> str:
         Formatted string
     """
 
-    if len(pixelCentres) > 4:
-        spatialCentresString = "[ {:12f}, {:12f}, ..., {:12f}, {:12f} ]".format(pixelCentres[0], pixelCentres[1], pixelCentres[-2], pixelCentres[-1])
-    elif len(pixelCentres) == 4:
-        spatialCentresString = "[ {:12f}, {:12f}, {:12f}, {:12f} ]".format(pixelCentres[0], pixelCentres[1], pixelCentres[2], pixelCentres[3])
-    elif len(pixelCentres) == 3:
-        spatialCentresString = "[ {:12f}, {:12f}, {:12f} ]".format(pixelCentres[0], pixelCentres[1], pixelCentres[2])
-    elif len(pixelCentres) == 2:
-        spatialCentresString = "[ {:12f}, {:12f} ]".format(pixelCentres[0], pixelCentres[1])
-    elif len(pixelCentres) == 1:
-        spatialCentresString = "[ {:12f} ]".format(pixelCentres[0])
+    if len(pixelCenters) > 4:
+        spatialCentersString = "[ {:12f}, {:12f}, ..., {:12f}, {:12f} ]".format(pixelCenters[0], pixelCenters[1], pixelCenters[-2], pixelCenters[-1])
+    elif len(pixelCenters) == 4:
+        spatialCentersString = "[ {:12f}, {:12f}, {:12f}, {:12f} ]".format(pixelCenters[0], pixelCenters[1], pixelCenters[2], pixelCenters[3])
+    elif len(pixelCenters) == 3:
+        spatialCentersString = "[ {:12f}, {:12f}, {:12f} ]".format(pixelCenters[0], pixelCenters[1], pixelCenters[2])
+    elif len(pixelCenters) == 2:
+        spatialCentersString = "[ {:12f}, {:12f} ]".format(pixelCenters[0], pixelCenters[1])
+    elif len(pixelCenters) == 1:
+        spatialCentersString = "[ {:12f} ]".format(pixelCenters[0])
     else:
-        spatialCentresString = "[]"  # empty list
-    return spatialCentresString
+        spatialCentersString = "[]"  # empty list
+    return spatialCentersString
 
 
 def _generateExtentString(axisExtent: tuple[float, float]) -> str:
@@ -119,7 +119,7 @@ def _displayImageInfo(img: SITKImage, metadata: bool = True) -> str:
     extent_mm = ft.getExtent(img)
     axesNames = ["x", "y", "z", "t"]
     arr = sitk.GetArrayViewFromImage(img)
-    voxelCentres = ft.getVoxelCentres(img)
+    voxelCenters = ft.getVoxelCenters(img)
     isVector = ft._imgTypeChecker.isSITK_vector(img)
     isMask = ft._imgTypeChecker.isSITK_mask(img)
     maskType = f"({ft._imgTypeChecker.getMaskType(img)} mask)" if isMask else ""
@@ -142,8 +142,8 @@ def _displayImageInfo(img: SITKImage, metadata: bool = True) -> str:
     imageInfo.append(f"dims ({''.join(axesNames[: img.GetDimension()])})      = {np.array(img.GetSize())}")
     imageInfo.append(f"voxel size [mm] = {np.array(img.GetSpacing())}")
     imageInfo.append(f"origin [mm]     = {np.array(img.GetOrigin())}")
-    for vox, axisName in zip(voxelCentres, axesNames):
-        imageInfo.append(f"{axisName}-spatial voxel centre [mm] = {_generateSpatialCentresString(vox)}")
+    for vox, axisName in zip(voxelCenters, axesNames):
+        imageInfo.append(f"{axisName}-spatial voxel center [mm] = {_generateSpatialCentersString(vox)}")
     for ext, axisName in zip(extent_mm, axesNames):
         imageInfo.append(f"{axisName}-spatial extent [mm] = {_generateExtentString(ext)}")
 
@@ -235,7 +235,7 @@ def displayImageInfo(img: SITKImage, metadata: bool = True) -> None:
         dims (xyz)      = [511 415 218]
         voxel size [mm] = [0.68359375 0.68359375 1.2       ]
         origin [mm]     = [-174.65820312 -354.28710938 -785.6       ]
-        x-spatial voxel centre [mm] = [  -174.658203,  -173.974609, ...,   173.291016,   173.974609 ]
+        x-spatial voxel center [mm] = [  -174.658203,  -173.974609, ...,   173.291016,   173.974609 ]
         ...
         data type: 16-bit signed integer
         range: from -1024 to 3071

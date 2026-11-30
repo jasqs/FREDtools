@@ -206,7 +206,7 @@ class test_fit_curveFit(unittest.TestCase):
         params = {name: ft.fitParam(value, min=0 if name == "amplitude" else (1E-6 if "sigma" in name else -np.inf)) for name, value in spotStart.items()}
         result = ft.fit(_gauss2D, imgSpot, params=params, dataRange=(5, None))
         arr = sitk.GetArrayFromImage(imgSpot)
-        X, Y = ft.getVoxelCentresGrid(imgSpot)
+        X, Y = ft.getVoxelCentersGrid(imgSpot)
         values, covar = curve_fit(lambda pos, *values: _gauss2D(pos[0], pos[1], *values), (X[arr >= 5], Y[arr >= 5]), arr[arr >= 5], p0=list(spotStart.values()),
                                   bounds=([0, -np.inf, -np.inf, 1E-6, 1E-6, -np.inf], np.inf))
         np.testing.assert_allclose(list(result.bestValues.values()), values, rtol=1E-6)
@@ -305,7 +305,7 @@ class test_fit_exclusions(unittest.TestCase):
     def setUp(self):
         self.imgSpot = _createSpotImg(noise=0.2)
         self.arrSpot = sitk.GetArrayFromImage(self.imgSpot)
-        self.X, self.Y = ft.getVoxelCentresGrid(self.imgSpot)
+        self.X, self.Y = ft.getVoxelCentersGrid(self.imgSpot)
         self.pos = np.linspace(-20, 20, 81)
         self.vec = _gauss1D(self.pos, 7.0, 1.5, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
         self.paramsGauss1D = {"amplitude": 5, "center": 0, "sigma": 4}
@@ -453,8 +453,8 @@ class test_fit_params(unittest.TestCase):
                 self.assertEqual(result.initValues, {"amplitude": 5.0, "center": 0.0, "sigma": 4.0})
 
     def test_fit_params_fixed(self):
-        vecCentred = _gauss1D(self.pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
-        result = ft.fit(_gauss1D, vecCentred, self.pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4})
+        vecCentered = _gauss1D(self.pos, 7.0, 0.0, 2.5) + np.random.default_rng(0).normal(0, 0.1, self.pos.size)
+        result = ft.fit(_gauss1D, vecCentered, self.pos, params={"amplitude": 5, "center": ft.fitParam(0, vary=False), "sigma": 4})
         self.assertEqual(result.varNames, ("amplitude", "sigma"))
         self.assertEqual((result.nVarys, result.nFree), (2, self.pos.size - 2))
         self.assertEqual(result.bestValues["center"], 0)
@@ -462,7 +462,7 @@ class test_fit_params(unittest.TestCase):
         self.assertFalse(result.params["center"].vary)
         self.assertEqual(result.covar.shape, (2, 2))
         # the same as a fit of a model without this parameter
-        resultExpected = ft.fit(lambda x, amplitude, sigma: _gauss1D(x, amplitude, 0, sigma), vecCentred, self.pos, params={"amplitude": 5, "sigma": 4})
+        resultExpected = ft.fit(lambda x, amplitude, sigma: _gauss1D(x, amplitude, 0, sigma), vecCentered, self.pos, params={"amplitude": 5, "sigma": 4})
         np.testing.assert_allclose([result.bestValues["amplitude"], result.bestValues["sigma"]], list(resultExpected.bestValues.values()), rtol=1E-12)
         np.testing.assert_allclose(result.covar, resultExpected.covar, rtol=1E-9)
 
@@ -708,7 +708,7 @@ class test_fit_result(unittest.TestCase):
     def test_fit_result_image(self):
         self.assertIs(self.resultImg.data, self.imgSpot)
         self.assertIsNone(self.resultImg.pos)
-        X, Y = ft.getVoxelCentresGrid(self.imgSpot)
+        X, Y = ft.getVoxelCentersGrid(self.imgSpot)
         for name in ["bestFit", "residual"]:
             img = getattr(self.resultImg, name)
             self.assertIsInstance(img, sitk.Image, msg=name)
@@ -751,11 +751,11 @@ class test_fit_result(unittest.TestCase):
         imgModel = self.resultImg.eval(imgOther)
         self.assertTrue(ft.compareImgFoR(imgModel, imgOther))
         self.assertEqual(imgModel.GetPixelIDTypeAsString(), "64-bit float")
-        X, Y = ft.getVoxelCentresGrid(imgOther)
+        X, Y = ft.getVoxelCentersGrid(imgOther)
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgModel), _gauss2D(X, Y, **self.resultImg.bestValues)))
         self.assertEqual(imgModel[3, 5], float(_gauss2D(*imgOther.TransformIndexToPhysicalPoint([3, 5]), **self.resultImg.bestValues)))
         # a result of an array fit on the grid of an image
-        resultArr = ft.fit(_gauss2D, sitk.GetArrayFromImage(self.imgSpot), ft.getVoxelCentresGrid(self.imgSpot), params=spotStart)
+        resultArr = ft.fit(_gauss2D, sitk.GetArrayFromImage(self.imgSpot), ft.getVoxelCentersGrid(self.imgSpot), params=spotStart)
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(resultArr.eval(imgOther)), _gauss2D(X, Y, **resultArr.bestValues)))
 
     def test_fit_result_eval_invalid(self):
@@ -811,7 +811,7 @@ class test_fit_evalStd(unittest.TestCase):
         np.testing.assert_allclose(std, self._lineStd(self.result, posNew).reshape(2, 3, 4), rtol=1E-8)
         np.testing.assert_allclose(self.result.evalStd(posNew.tolist()), self._lineStd(self.result, posNew), rtol=1E-8)
         self.assertAlmostEqual(float(self.result.evalStd(3.0)) / float(self._lineStd(self.result, 3.0)), 1, places=8)
-        # at x=0 it is the uncertainty of the intercept, and it is the smallest close to the centre of the data
+        # at x=0 it is the uncertainty of the intercept, and it is the smallest close to the center of the data
         self.assertAlmostEqual(float(self.result.evalStd(0.0)) / self.result.params["b"].stderr, 1, places=8)
         self.assertLess(float(self.result.evalStd(self.pos.mean())), self.result.evalStd().min() * 1.001)
 
@@ -870,7 +870,7 @@ class test_fit_evalStd(unittest.TestCase):
     def test_evalStd_image(self):
         imgSpot = _createSpotImg(noise=0.2)
         result = ft.fit(_gauss2D, imgSpot, params=spotStart, dataRange=(5, None))
-        resultArr = ft.fit(_gauss2D, sitk.GetArrayFromImage(imgSpot), ft.getVoxelCentresGrid(imgSpot), params=spotStart, dataRange=(5, None))
+        resultArr = ft.fit(_gauss2D, sitk.GetArrayFromImage(imgSpot), ft.getVoxelCentersGrid(imgSpot), params=spotStart, dataRange=(5, None))
         # at the voxels of the data image, also for the voxels excluded from the fit
         imgStd = result.evalStd()
         self.assertIsInstance(imgStd, sitk.Image)
@@ -881,14 +881,14 @@ class test_fit_evalStd(unittest.TestCase):
         self.assertTrue(np.array_equal(arrStd, resultArr.evalStd()))
         self.assertGreater(arrStd.max(), 0.01)
         # the same as from the model with the parameters changed by the derivatives: compare with arrays of positions
-        X, Y = ft.getVoxelCentresGrid(imgSpot)
+        X, Y = ft.getVoxelCentersGrid(imgSpot)
         np.testing.assert_allclose(arrStd[40:45, 50:55], result.evalStd((X[40:45, 50:55], Y[40:45, 50:55])), rtol=1E-12)
         # on the grid of another image
         imgOther = ft.createImg([30, 20], spacing=[0.25, 1.0], origin=[-3.0, -10.0], dtype="int16")
         imgOther.SetDirection([0.0, -1.0, 1.0, 0.0])
         imgStdOther = result.evalStd(imgOther)
         self.assertTrue(ft.compareImgFoR(imgStdOther, imgOther))
-        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgStdOther), result.evalStd(ft.getVoxelCentresGrid(imgOther))))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgStdOther), result.evalStd(ft.getVoxelCentersGrid(imgOther))))
 
     def test_evalStd_invalid(self):
         with self.assertRaises(ValueError):
@@ -1044,7 +1044,7 @@ class test_fit_report(unittest.TestCase):
         self.assertTrue(lines[10].endswith("limits [1e-06, inf]"))
         self.assertEqual(lines[11].strip(), "correlations:")
         self.assertEqual(lines[12].split(), ["amplitude,", "sigma", "=", f"{self.result.correl[0, 2]:.3f}"])
-        self.assertEqual(len(lines), 13)  # the correlations of the centre with the other parameters are below 0.1 and are not listed
+        self.assertEqual(len(lines), 13)  # the correlations of the center with the other parameters are below 0.1 and are not listed
         # all the lines after the first one are indented with a tabulator, and the lines of the parameters and of the correlations with two
         self.assertTrue(all(line.startswith("\t") for line in lines[1:]))
         self.assertEqual([line.startswith("\t\t") for line in lines[1:]], [False] * 7 + [True] * 3 + [False] + [True])
@@ -1215,7 +1215,7 @@ class test_fit_robustness(unittest.TestCase):
                     self.assertAlmostEqual(result.params[name].stderr / scaleParam / self.result.params[name].stderr, 1, delta=2E-3, msg=name)
 
     def test_fit_uncertainties_large_parameters(self):
-        # a centre far from zero
+        # a center far from zero
         result = ft.fit(ft.modelGauss1D, self.vec, self.pos + 1E6, params={**self.params, "center": 1E6})
         self.assertTrue(result.success)
         for name in self.params:
@@ -1457,7 +1457,7 @@ class test_fit_invalid(unittest.TestCase):
         self.params = {"amplitude": 5, "center": 0, "sigma": 4}
         self.imgSpot = _createSpotImg()
         self.arrSpot = sitk.GetArrayFromImage(self.imgSpot)
-        self.posSpot = ft.getVoxelCentresGrid(self.imgSpot)
+        self.posSpot = ft.getVoxelCentersGrid(self.imgSpot)
 
     def test_fit_invalid_func(self):
         with self.assertRaises(TypeError):

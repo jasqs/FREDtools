@@ -18,13 +18,13 @@ Image analysis
 
 .. autofunction:: fredtools.getMinPosition
 
-.. autofunction:: fredtools.getVoxelCentres
+.. autofunction:: fredtools.getVoxelCenters
 
 .. autofunction:: fredtools.getVoxelEdges
 
 .. autofunction:: fredtools.getVoxelPhysicalPoints
 
-.. autofunction:: fredtools.getVoxelCentresGrid
+.. autofunction:: fredtools.getVoxelCentersGrid
 
 .. autofunction:: fredtools.getExtMpl
 

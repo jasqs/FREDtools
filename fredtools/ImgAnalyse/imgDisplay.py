@@ -30,7 +30,7 @@ def showSlice(ax: Axes, imgBack: SITKImage | None = None, imgFront: SITKImage | 
         See fredtools.getSlice for more details. (def. 'XY')
     point : array_like, optional
         3D point to generate the 2D slice through. If None
-        then the centre of mass of the 3D foreground image (or background
+        then the center of mass of the 3D foreground image (or background
         image if the foreground image is not given) will be used. (def. None)
     cmapBack : string or matplotlib.colors.Colormap, optional
         Colormap to display the background image slice. (def. 'bone')
@@ -92,7 +92,7 @@ def showSlice(ax: Axes, imgBack: SITKImage | None = None, imgFront: SITKImage | 
         _logger.error(error)
         raise error
 
-    # determine point (def. mass centre of dose) if not given
+    # determine point (def. mass center of dose) if not given
     if point is None:
         if imgFront:
             point = ft.getMassCenter(imgFront)
@@ -217,7 +217,7 @@ class showSlices:
         SimpleITK image objects describing a 3D mask. (def. None)
     point : array_like, optional
         3D point to generate the 2D slice through. If None
-        then the centre of mass of the 3D foreground image (or the background
+        then the center of mass of the 3D foreground image (or the background
         image if the foreground is not given) will be used. (def. None)
     DCOFront : float, optional
         Dose cut-off. The fraction of the maximum value of the foreground

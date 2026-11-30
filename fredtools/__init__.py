@@ -19,7 +19,7 @@ from . import _logger
 from . import ImgAnalyse
 from .ImgAnalyse import _imgTypeChecker
 from .ImgAnalyse.dvhAnalyse import (getDVHMask, getDVHStruct)
-from .ImgAnalyse.imgAnalyse import (getExtent, getSize, getImageCenter, getMassCenter, getMaxPosition, getMinPosition, getVoxelCentres, getVoxelEdges, getVoxelPhysicalPoints, getVoxelCentresGrid, getExtMpl, pos, arr, vec, isPointInside, getStatistics, getIntegral, getStructVolume, compareImg, compareImgFoR, compareImgFoROverlap)
+from .ImgAnalyse.imgAnalyse import (getExtent, getSize, getImageCenter, getMassCenter, getMaxPosition, getMinPosition, getVoxelCenters, getVoxelEdges, getVoxelPhysicalPoints, getVoxelCentersGrid, getExtMpl, pos, arr, vec, isPointInside, getStatistics, getIntegral, getStructVolume, compareImg, compareImgFoR, compareImgFoROverlap)
 from .ImgAnalyse.imgDisplay import (showSlice, showSlices)
 from .ImgAnalyse.imgInfo import (displayImageInfo)
 from .ImgAnalyse.imgTransformCoordinates import (transformIndexToPhysicalPoint, transformContinuousIndexToPhysicalPoint, transformPhysicalPointToIndex, transformPhysicalPointToContinuousIndex)

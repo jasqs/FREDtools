@@ -7,9 +7,9 @@ GIImagesPath = "unittests/testData/MHDImages/GIImages"
 
 
 def _createGaussImg(shift=(0, 0, 0), size=41, amplitude=10):
-    """Create a 3D Gaussian dose distribution (sigma 8 mm, `amplitude` [Gy] maximum, `size` voxels of 1 mm along each axis, centred at 0) shifted by `shift` [mm]."""
+    """Create a 3D Gaussian dose distribution (sigma 8 mm, `amplitude` [Gy] maximum, `size` voxels of 1 mm along each axis, centered at 0) shifted by `shift` [mm]."""
     img = ft.createImg([size, size, size], spacing=[1, 1, 1], origin=[-(size // 2)] * 3)
-    X, Y, Z = np.meshgrid(*ft.getVoxelCentres(img), indexing="ij")
+    X, Y, Z = np.meshgrid(*ft.getVoxelCenters(img), indexing="ij")
     arr = amplitude * np.exp(-((X - shift[0])**2 + (Y - shift[1])**2 + (Z - shift[2])**2) / (2 * 8**2))
     imgGauss = sitk.GetImageFromArray(np.moveaxis(arr, [0, 1, 2], [2, 1, 0]))
     imgGauss.CopyInformation(img)
@@ -17,11 +17,11 @@ def _createGaussImg(shift=(0, 0, 0), size=41, amplitude=10):
 
 
 def _createGaussSlab(size, spacing, invariantAxis="z", shift=0, scale=1, originInvariant=None):
-    """Create a Gaussian dose distribution (sigma 12 mm, 2*`scale` [Gy] maximum) constant along `invariantAxis`, centred at 0 and shifted by `shift` [mm] along the first of the other axes.
+    """Create a Gaussian dose distribution (sigma 12 mm, 2*`scale` [Gy] maximum) constant along `invariantAxis`, centered at 0 and shifted by `shift` [mm] along the first of the other axes.
 
     The image is 2D if `size` has two elements (then the Gaussian is a function of x and y). The origin along `invariantAxis` is set to `originInvariant` if given.
     """
-    img = ft.createImg(size, spacing=spacing, centred=True, dtype="float64")
+    img = ft.createImg(size, spacing=spacing, centered=True, dtype="float64")
     if originInvariant is not None:
         origin = list(img.GetOrigin())
         origin["xyz".index(invariantAxis)] = originInvariant
@@ -36,11 +36,11 @@ def _createGaussSlab(size, spacing, invariantAxis="z", shift=0, scale=1, originI
 
 
 def _createGaussProfile(size, spacing, profileAxis="x", shift=0, scale=1):
-    """Create a Gaussian dose profile (sigma 12 mm, 2*`scale` [Gy] maximum) along `profileAxis`, centred at 0, shifted by `shift` [mm] and constant along the other axes.
+    """Create a Gaussian dose profile (sigma 12 mm, 2*`scale` [Gy] maximum) along `profileAxis`, centered at 0, shifted by `shift` [mm] and constant along the other axes.
 
     The image is 2D or 3D, depending on the number of elements of `size`. A size of 1 along the other axes gives a 1D profile.
     """
-    img = ft.createImg(size, spacing=spacing, centred=True, dtype="float64")
+    img = ft.createImg(size, spacing=spacing, centered=True, dtype="float64")
     return ft.createImgFromFunction(img, lambda *coordinates: scale * 2 * np.exp(-(coordinates["xyz".index(profileAxis)] - shift)**2 / (2 * 12**2)))
 
 

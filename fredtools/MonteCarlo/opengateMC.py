@@ -66,7 +66,7 @@ def importBeamModel(beamModel: beamModel, fitOrder: PositiveInt | Literal["auto"
     BeamlineModel = BeamlineModel()
     BeamlineModel.radiation_types = beamModel.radiationType
 
-    # source-to-axis distance (used as nozzle entrance to isocentre distance)
+    # source-to-axis distance (used as nozzle entrance to isocenter distance)
     BeamlineModel.distance_nozzle_iso = beamModel.sourceToAxisDistance  # [mm]
     # SMX to Isocenter distance
     BeamlineModel.distance_stearmag_to_isocenter_x = beamModel.spreadingDeviceDistance[0]

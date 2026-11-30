@@ -102,13 +102,13 @@ def getHistogram(dataX: Iterable[Numeric], dataY: Iterable[Numeric] | None = Non
         value or mean +/- standard deviation. (def. 'mean')
     returnBinCenters : bool, optional
         Determine if the first element of the returned list is going to
-        be the bin centres (True) or bin edges (False). (def. True)
+        be the bin centers (True) or bin edges (False). (def. True)
 
     Returns
     -------
     tuple of two ndarrays
         A two-element tuple of 1D numpy ndarrays, where the first element
-        is a list of bin centres (or edges) and the second is a list of
+        is a list of bin centers (or edges) and the second is a list of
         histogram values.
 
     Raises
@@ -208,7 +208,7 @@ def getHistogram(dataX: Iterable[Numeric], dataY: Iterable[Numeric] | None = Non
                         histEntry = histEntry.mean() + histEntry.std()
             hist[1][i] = histEntry
 
-    # calculate bin centres instead of bin edges if requested
+    # calculate bin centers instead of bin edges if requested
     if returnBinCenters:
         hist[0] = hist[0][:-1] + np.diff(hist[0]) / 2
 

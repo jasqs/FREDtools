@@ -108,9 +108,9 @@ class test_getSize(unittest.TestCase):
 class test_getImageCenter(unittest.TestCase):
     def setUp(self):
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
-        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[4.0, 2.0, 1.5], centred=True)
+        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[4.0, 2.0, 1.5], centered=True)
         self.img2D = ft.createImg([10, 10], spacing=[1.0, 1.0], origin=[0.0, 0.0])
-        self.img2D_custom = ft.createImg([10, 10], spacing=[2.0, 2.0], centred=True)
+        self.img2D_custom = ft.createImg([10, 10], spacing=[2.0, 2.0], centered=True)
         self.img4D = sitk.Image([4, 5, 6, 7], sitk.sitkFloat32)
 
     def test_getImageCenter_3D(self):
@@ -159,11 +159,11 @@ class test_getMassCenter(unittest.TestCase):
     def setUp(self):
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0])
         self.img3D[5, 5, 5] = 1.0
-        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 3.0, 1.5], centred=True)
+        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 3.0, 1.5], centered=True)
         self.img3D_custom[5, 5, 5] = 1.0
         self.img2D = ft.createImg([10, 10], spacing=[1.0, 1.0])
         self.img2D[5, 5] = 1.0
-        self.img2D_custom = ft.createImg([10, 10], spacing=[2.0, 2.0], centred=True)
+        self.img2D_custom = ft.createImg([10, 10], spacing=[2.0, 2.0], centered=True)
         self.img2D_custom[5, 5] = 1.0
         self.img3D_vector = ft.createImg([10, 10, 10], components=7, spacing=[1.0, 1.0, 1.0])
         self.img3D_vector[5, 5, 5] = [1, 2, 3, 4, 5, 6, 7]
@@ -227,7 +227,7 @@ class test_getMaxPosition(unittest.TestCase):
     def setUp(self):
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
         self.img3D[5, 5, 5] = 1.0
-        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 2.0, 2.0], centred=True)
+        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 2.0, 2.0], centered=True)
         self.img3D_custom[5, 5, 5] = 1.0
         self.img2D = ft.createImg([10, 10], spacing=[1.0, 1.0], origin=[0.0, 0.0])
         self.img2D[3, 4] = 1.0
@@ -273,7 +273,7 @@ class test_getMinPosition(unittest.TestCase):
     def setUp(self):
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
         self.img3D[5, 5, 5] = -1.0
-        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 2.0, 2.0], centred=True)
+        self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 2.0, 2.0], centered=True)
         self.img3D_custom[5, 5, 5] = -1.0
         self.img2D = ft.createImg([10, 10], spacing=[1.0, 1.0], origin=[0.0, 0.0])
         self.img2D[3, 4] = -1.0
@@ -313,41 +313,41 @@ class test_getMinPosition(unittest.TestCase):
             ft.getMinPosition(ft.arr(self.img3D))  # type: ignore
 
 
-class test_getVoxelCentres(unittest.TestCase):
+class test_getVoxelCenters(unittest.TestCase):
     def setUp(self):
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
         self.img2D = ft.createImg([10, 10], spacing=[1.0, 1.0], origin=[0.0, 0.0])
         self.img3D_custom = ft.createImg([10, 10, 10], spacing=[2.0, 2.0, 2.0], origin=[-5.0, -5.0, -5.0])
         self.img4D = sitk.Image([4, 5, 6, 7], sitk.sitkFloat32)
 
-    def test_getVoxelCentres_3D(self):
-        expected_centres = (tuple(np.linspace(0.0, 9.0, 10)),
+    def test_getVoxelCenters_3D(self):
+        expected_centers = (tuple(np.linspace(0.0, 9.0, 10)),
                             tuple(np.linspace(0.0, 9.0, 10)),
                             tuple(np.linspace(0.0, 9.0, 10)))
-        centres = ft.getVoxelCentres(self.img3D, displayInfo=True)
-        self.assertEqual(centres, expected_centres)
+        centers = ft.getVoxelCenters(self.img3D, displayInfo=True)
+        self.assertEqual(centers, expected_centers)
 
-    def test_getVoxelCentres_2D(self):
-        expected_centres = (tuple(np.linspace(0.0, 9.0, 10)),
+    def test_getVoxelCenters_2D(self):
+        expected_centers = (tuple(np.linspace(0.0, 9.0, 10)),
                             tuple(np.linspace(0.0, 9.0, 10)))
-        centres = ft.getVoxelCentres(self.img2D, displayInfo=True)
-        self.assertEqual(centres, expected_centres)
+        centers = ft.getVoxelCenters(self.img2D, displayInfo=True)
+        self.assertEqual(centers, expected_centers)
 
-    def test_getVoxelCentres_custom_spacing_origin(self):
-        expected_centres = (tuple(np.linspace(-5.0, 13.0, 10)),
+    def test_getVoxelCenters_custom_spacing_origin(self):
+        expected_centers = (tuple(np.linspace(-5.0, 13.0, 10)),
                             tuple(np.linspace(-5.0, 13.0, 10)),
                             tuple(np.linspace(-5.0, 13.0, 10)))
-        centres = ft.getVoxelCentres(self.img3D_custom, displayInfo=True)
-        self.assertEqual(centres, expected_centres)
+        centers = ft.getVoxelCenters(self.img3D_custom, displayInfo=True)
+        self.assertEqual(centers, expected_centers)
 
-    def test_getVoxelCentres_4D(self):
-        centres = ft.getVoxelCentres(self.img4D, displayInfo=True)
-        self.assertEqual([len(centresAxis) for centresAxis in centres], [4, 5, 6, 7])
-        self.assertEqual(centres[3], tuple(np.linspace(0.0, 6.0, 7)))
+    def test_getVoxelCenters_4D(self):
+        centers = ft.getVoxelCenters(self.img4D, displayInfo=True)
+        self.assertEqual([len(centersAxis) for centersAxis in centers], [4, 5, 6, 7])
+        self.assertEqual(centers[3], tuple(np.linspace(0.0, 6.0, 7)))
 
-    def test_getVoxelCentres_invalid_img(self):
+    def test_getVoxelCenters_invalid_img(self):
         with self.assertRaises(TypeError):
-            ft.getVoxelCentres(ft.arr(self.img3D))  # type: ignore
+            ft.getVoxelCenters(ft.arr(self.img3D))  # type: ignore
 
 
 class test_getVoxelEdges(unittest.TestCase):
@@ -435,7 +435,7 @@ class test_getVoxelPhysicalPoints(unittest.TestCase):
             ft.getVoxelPhysicalPoints(ft.arr(self.img3D))  # type: ignore
 
 
-class test_getVoxelCentresGrid(unittest.TestCase):
+class test_getVoxelCentersGrid(unittest.TestCase):
     def setUp(self):
         from scipy.spatial.transform import Rotation
         self.img2D = ft.createImg([4, 3], spacing=[2.0, 5.0], origin=[10.0, 100.0])
@@ -469,140 +469,140 @@ class test_getVoxelCentresGrid(unittest.TestCase):
         can differ in the last digit, depending on the platform (e.g. on Apple Silicon a multiplication and an addition are rounded once)."""
         np.testing.assert_allclose(positions, positionsExpected, rtol=0, atol=1E-12)
 
-    def test_getVoxelCentresGrid_values_2D(self):
-        X, Y = ft.getVoxelCentresGrid(self.img2D, displayInfo=True)
+    def test_getVoxelCentersGrid_values_2D(self):
+        X, Y = ft.getVoxelCentersGrid(self.img2D, displayInfo=True)
         self.assertTrue(np.array_equal(X, [[10.0, 12.0, 14.0, 16.0]] * 3))
         self.assertTrue(np.array_equal(Y, [[100.0] * 4, [105.0] * 4, [110.0] * 4]))
 
-    def test_getVoxelCentresGrid_shape_dtype(self):
+    def test_getVoxelCentersGrid_shape_dtype(self):
         for imgName, img in {**self.imgsAll, "4D": self.img4D}.items():
             with self.subTest(img=imgName):
-                voxelCentres = ft.getVoxelCentresGrid(img, displayInfo=True)
-                self.assertIsInstance(voxelCentres, tuple)
-                self.assertEqual(len(voxelCentres), img.GetDimension())
-                for voxelCentresAxis in voxelCentres:
-                    self.assertIsInstance(voxelCentresAxis, np.ndarray)
-                    self.assertEqual(voxelCentresAxis.shape, img.GetSize()[::-1])
-                    self.assertEqual(voxelCentresAxis.dtype, np.float64)
+                voxelCenters = ft.getVoxelCentersGrid(img, displayInfo=True)
+                self.assertIsInstance(voxelCenters, tuple)
+                self.assertEqual(len(voxelCenters), img.GetDimension())
+                for voxelCentersAxis in voxelCenters:
+                    self.assertIsInstance(voxelCentersAxis, np.ndarray)
+                    self.assertEqual(voxelCentersAxis.shape, img.GetSize()[::-1])
+                    self.assertEqual(voxelCentersAxis.dtype, np.float64)
 
-    def test_getVoxelCentresGrid_formula(self):
+    def test_getVoxelCentersGrid_formula(self):
         # exactly the positions of the formula origin + direction * spacing * index, summed in the order of the index axes
         for imgName, img in {**self.imgsAll, "4D": self.img4D}.items():
             with self.subTest(img=imgName):
                 dim = img.GetDimension()
                 indexToPhysicalPoint = np.array(img.GetDirection()).reshape(dim, dim) * np.array(img.GetSpacing())
                 voxelIndices = np.indices(img.GetSize()[::-1], dtype=np.float64)[::-1]
-                for axis, voxelCentresAxis in enumerate(ft.getVoxelCentresGrid(img)):
+                for axis, voxelCentersAxis in enumerate(ft.getVoxelCentersGrid(img)):
                     expectedAxis = img.GetOrigin()[axis]
                     for indexAxis in range(dim):
                         expectedAxis = expectedAxis + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
-                    self.assertTrue(np.array_equal(voxelCentresAxis, expectedAxis))
+                    self.assertTrue(np.array_equal(voxelCentersAxis, expectedAxis))
 
-    def test_getVoxelCentresGrid_equal_getVoxelPhysicalPoints(self):
+    def test_getVoxelCentersGrid_equal_getVoxelPhysicalPoints(self):
         # the same positions, also for the rotated images
         for imgName, img in self.imgsAll.items():
             with self.subTest(img=imgName):
-                voxelCentres = ft.getVoxelCentresGrid(img)
-                for voxelCentresAxis, expectedAxis in zip(voxelCentres, self._voxelPhysicalPointsGrid(img)):
-                    self._assertPositionsAlmostEqual(voxelCentresAxis, expectedAxis)
+                voxelCenters = ft.getVoxelCentersGrid(img)
+                for voxelCentersAxis, expectedAxis in zip(voxelCenters, self._voxelPhysicalPointsGrid(img)):
+                    self._assertPositionsAlmostEqual(voxelCentersAxis, expectedAxis)
 
-    def test_getVoxelCentresGrid_equal_TransformIndexToPhysicalPoint(self):
+    def test_getVoxelCentersGrid_equal_TransformIndexToPhysicalPoint(self):
         for imgName, img in {**self.imgsAll, "4D": self.img4D}.items():
             with self.subTest(img=imgName):
-                voxelCentres = ft.getVoxelCentresGrid(img)
+                voxelCenters = ft.getVoxelCentersGrid(img)
                 for index in np.ndindex(*img.GetSize()):
-                    point = [float(voxelCentresAxis[index[::-1]]) for voxelCentresAxis in voxelCentres]
+                    point = [float(voxelCentersAxis[index[::-1]]) for voxelCentersAxis in voxelCenters]
                     self._assertPositionsAlmostEqual(point, img.TransformIndexToPhysicalPoint([int(i) for i in index]))
 
-    def test_getVoxelCentresGrid_equal_getVoxelCentres(self):
+    def test_getVoxelCentersGrid_equal_getVoxelCenters(self):
         # for the images which are not rotated, each coordinate changes only along its axis
         for imgName, img in {"2D": self.img2D, "3D": self.img3D, "4D": self.img4D}.items():
             with self.subTest(img=imgName):
-                voxelCentres = ft.getVoxelCentresGrid(img)
-                expectedGrid = np.meshgrid(*ft.getVoxelCentres(img)[::-1], indexing="ij")[::-1]
-                for voxelCentresAxis, expectedAxis in zip(voxelCentres, expectedGrid):
-                    self._assertPositionsAlmostEqual(voxelCentresAxis, expectedAxis)
+                voxelCenters = ft.getVoxelCentersGrid(img)
+                expectedGrid = np.meshgrid(*ft.getVoxelCenters(img)[::-1], indexing="ij")[::-1]
+                for voxelCentersAxis, expectedAxis in zip(voxelCenters, expectedGrid):
+                    self._assertPositionsAlmostEqual(voxelCentersAxis, expectedAxis)
 
-    def test_getVoxelCentresGrid_readonly(self):
+    def test_getVoxelCentersGrid_readonly(self):
         for imgName, img in self.imgsAll.items():
             with self.subTest(img=imgName):
-                for voxelCentresAxis in ft.getVoxelCentresGrid(img):
-                    self.assertFalse(voxelCentresAxis.flags.writeable)
+                for voxelCentersAxis in ft.getVoxelCentersGrid(img):
+                    self.assertFalse(voxelCentersAxis.flags.writeable)
                     with self.assertRaises(ValueError):
-                        voxelCentresAxis[...] = 0
+                        voxelCentersAxis[...] = 0
                     # a copy can be modified
-                    voxelCentresAxisCopy = np.array(voxelCentresAxis)
-                    voxelCentresAxisCopy[...] = 0
-                    self.assertTrue(np.all(voxelCentresAxisCopy == 0))
+                    voxelCentersAxisCopy = np.array(voxelCentersAxis)
+                    voxelCentersAxisCopy[...] = 0
+                    self.assertTrue(np.all(voxelCentersAxisCopy == 0))
 
-    def test_getVoxelCentresGrid_memory(self):
+    def test_getVoxelCentersGrid_memory(self):
         # for the images with the axes along the coordinate system axes (plain, flipped or with the axes swapped),
         # the arrays are views of a single row of values, and for the oblique images, they are full arrays
         for imgName, img in {"2D": self.img2D, "3D": self.img3D, "3D flipped": self.img3DFlipped, "2D rotated by 90 deg": self.img2DRotated90, "3D rotated by 90 deg": self.img3DRotated90}.items():
             with self.subTest(img=imgName):
-                for voxelCentresAxis in ft.getVoxelCentresGrid(img):
-                    self.assertIsNotNone(voxelCentresAxis.base)
-                    self.assertIn(np.asarray(voxelCentresAxis.base).size, img.GetSize())
+                for voxelCentersAxis in ft.getVoxelCentersGrid(img):
+                    self.assertIsNotNone(voxelCentersAxis.base)
+                    self.assertIn(np.asarray(voxelCentersAxis.base).size, img.GetSize())
         for imgName, img in {"2D oblique": self.img2DOblique, "3D oblique": self.img3DOblique}.items():
             with self.subTest(img=imgName):
-                for voxelCentresAxis in ft.getVoxelCentresGrid(img):
-                    self.assertEqual(np.asarray(voxelCentresAxis.base).size, int(np.prod(img.GetSize())))
+                for voxelCentersAxis in ft.getVoxelCentersGrid(img):
+                    self.assertEqual(np.asarray(voxelCentersAxis.base).size, int(np.prod(img.GetSize())))
 
-    def test_getVoxelCentresGrid_unity_axes(self):
+    def test_getVoxelCentersGrid_unity_axes(self):
         # images describing a slice and a profile (axes of a single voxel)
         for imgName, size in {"slice": [7, 1, 5], "profile": [1, 6, 1], "point": [1, 1, 1]}.items():
             with self.subTest(img=imgName):
                 img = ft.createImg(size, spacing=[0.1, 0.3, 1.1], origin=[100.1, -3.3, 7.7])
-                voxelCentres = ft.getVoxelCentresGrid(img)
-                for voxelCentresAxis, expectedAxis in zip(voxelCentres, self._voxelPhysicalPointsGrid(img)):
-                    self.assertEqual(voxelCentresAxis.shape, tuple(size[::-1]))
-                    self._assertPositionsAlmostEqual(voxelCentresAxis, expectedAxis)
+                voxelCenters = ft.getVoxelCentersGrid(img)
+                for voxelCentersAxis, expectedAxis in zip(voxelCenters, self._voxelPhysicalPointsGrid(img)):
+                    self.assertEqual(voxelCentersAxis.shape, tuple(size[::-1]))
+                    self._assertPositionsAlmostEqual(voxelCentersAxis, expectedAxis)
 
-    def test_getVoxelCentresGrid_pixel_types(self):
+    def test_getVoxelCentersGrid_pixel_types(self):
         # only the frame of reference of the image is used
-        expected = ft.getVoxelCentresGrid(self.img3DOblique)
+        expected = ft.getVoxelCentersGrid(self.img3DOblique)
         imgs = {"int16": sitk.Cast(self.img3DOblique, sitk.sitkInt16), "uint8": sitk.Cast(self.img3DOblique, sitk.sitkUInt8),
                 "float64": sitk.Cast(self.img3DOblique, sitk.sitkFloat64), "vector": sitk.Compose([self.img3DOblique] * 3)}
         for imgName, img in imgs.items():
             with self.subTest(img=imgName):
-                voxelCentres = ft.getVoxelCentresGrid(img)
-                self.assertEqual(len(voxelCentres), 3)
-                for voxelCentresAxis, expectedAxis in zip(voxelCentres, expected):
-                    self.assertTrue(np.array_equal(voxelCentresAxis, expectedAxis))
+                voxelCenters = ft.getVoxelCentersGrid(img)
+                self.assertEqual(len(voxelCenters), 3)
+                for voxelCentersAxis, expectedAxis in zip(voxelCenters, expected):
+                    self.assertTrue(np.array_equal(voxelCentersAxis, expectedAxis))
 
-    def test_getVoxelCentresGrid_with_arr(self):
+    def test_getVoxelCentersGrid_with_arr(self):
         # the arrays are aligned with the array of the image values: an image with the values of 3*x - 2*y + z
         for imgName, img in {"3D": self.img3D, "3D oblique": self.img3DOblique}.items():
             with self.subTest(img=imgName):
                 imgValues = ft.createImgFromFunction(sitk.Cast(img, sitk.sitkFloat64), lambda x, y, z: 3 * x - 2 * y + z)
-                X, Y, Z = ft.getVoxelCentresGrid(imgValues)
+                X, Y, Z = ft.getVoxelCentersGrid(imgValues)
                 self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgValues), 3 * X - 2 * Y + Z))
                 for index in [(0, 0, 0), (6, 0, 0), (0, 5, 0), (0, 0, 4), (3, 2, 1)]:
                     x, y, z = imgValues.TransformIndexToPhysicalPoint(index)
                     self.assertAlmostEqual(imgValues[index], 3 * x - 2 * y + z, delta=1E-11)
 
-    def test_getVoxelCentresGrid_mask(self):
+    def test_getVoxelCentersGrid_mask(self):
         # positions of the voxels inside a mask
         for imgName, img in {"3D": ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0]), "3D oblique": self.img3DOblique}.items():
             with self.subTest(img=imgName):
                 imgMask = ft.createImgFromFunction(sitk.Cast(img, sitk.sitkUInt8), lambda x, y, z: (x + y + 2 * z) % 3 < 1)
                 mask = sitk.GetArrayFromImage(imgMask).astype(bool)
                 self.assertTrue(0 < mask.sum() < mask.size)
-                points = np.stack([voxelCentresAxis[mask] for voxelCentresAxis in ft.getVoxelCentresGrid(imgMask)], axis=-1)
+                points = np.stack([voxelCentersAxis[mask] for voxelCentersAxis in ft.getVoxelCentersGrid(imgMask)], axis=-1)
                 pointsExpected = ft.getVoxelPhysicalPoints(imgMask, insideMask=True)
                 self.assertEqual(points.shape, pointsExpected.shape)
                 self._assertPositionsAlmostEqual(points, pointsExpected)
 
-    def test_getVoxelCentresGrid_invalid_img(self):
+    def test_getVoxelCentersGrid_invalid_img(self):
         with self.assertRaises(TypeError):
-            ft.getVoxelCentresGrid(ft.arr(self.img3D))  # type: ignore
+            ft.getVoxelCentersGrid(ft.arr(self.img3D))  # type: ignore
         with self.assertRaises(TypeError):
-            ft.getVoxelCentresGrid("img")  # type: ignore
+            ft.getVoxelCentersGrid("img")  # type: ignore
 
 
 class test_getExtMpl(unittest.TestCase):
     def setUp(self):
-        self.img2D = ft.createImg([10, 10], spacing=[1.0, 2.0], centred=True)
+        self.img2D = ft.createImg([10, 10], spacing=[1.0, 2.0], centered=True)
         self.img3Dslice = ft.createImg([10, 1, 20], spacing=[1.0, 1.0, 2.0], origin=[0.0, 0.0, 0.0])
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
         self.img3Dprofile = ft.createImg([1, 10, 1], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
@@ -762,7 +762,7 @@ class test_isPointInside(unittest.TestCase):
         self.assertFalse(ft.isPointInside(self.img2D, (5.0, 20.0)))
 
     def _imgRotated(self, direction):
-        # image of 6x5x4 voxels of 1x2x3 mm, i.e. of 6x10x12 mm along its axes, with a given direction and with the centre at [0, 0, 0]
+        # image of 6x5x4 voxels of 1x2x3 mm, i.e. of 6x10x12 mm along its axes, with a given direction and with the center at [0, 0, 0]
         img = ft.createImg([6, 5, 4], spacing=[1.0, 2.0, 3.0], origin=[0.0, 0.0, 0.0])
         img.SetDirection(direction)
         img.SetOrigin([-x for x in img.TransformContinuousIndexToPhysicalPoint([2.5, 2.0, 1.5])])
@@ -909,7 +909,7 @@ class test_getIntegral(unittest.TestCase):
 
 class test_getStructVolume(unittest.TestCase):
     def setUp(self):
-        # voxel volume 1.0 * 2.0 * 0.5 = 1 mm3; the box edges fall half-way between the voxel centres,
+        # voxel volume 1.0 * 2.0 * 0.5 = 1 mm3; the box edges fall half-way between the voxel centers,
         # so the box covers exactly 10 x 4 x 8 = 320 voxels whatever the boundary rule
         self.img3D = ft.createImg([20, 20, 20], spacing=[1.0, 2.0, 0.5], origin=[0.0, 0.0, 0.0])
         self.maskBinary = ft.createBoxMask(self.img3D, point=[10.5, 21.0, 5.25], size=[10.0, 8.0, 4.0])
@@ -1016,11 +1016,11 @@ class test_compareImgFoROverlap(unittest.TestCase):
     def setUp(self):
         self.img3D = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
 
-    def _createCube(self, centre, direction):
-        """Create a 10x10x10 image of 1 mm voxels with the centre `centre` [mm] and the direction matrix `direction` (columns are the axes)."""
+    def _createCube(self, center, direction):
+        """Create a 10x10x10 image of 1 mm voxels with the center `center` [mm] and the direction matrix `direction` (columns are the axes)."""
         img = ft.createImg([10, 10, 10], spacing=[1.0, 1.0, 1.0], origin=[0.0, 0.0, 0.0])
         img.SetDirection(np.array(direction).flatten().tolist())
-        img.SetOrigin((np.array(centre) - np.array(direction) @ np.full(3, 4.5)).tolist())
+        img.SetOrigin((np.array(center) - np.array(direction) @ np.full(3, 4.5)).tolist())
         return img
 
     def test_compareImgFoROverlap(self):

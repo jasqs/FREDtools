@@ -4,13 +4,13 @@ import SimpleITK as sitk
 import fredtools as ft
 
 
-def _createSpotImg(amplitude=10.0, centre=(2.0, -3.0), sigma=(3.0, 5.0), rotation=0.0, noise=0.0):
+def _createSpotImg(amplitude=10.0, center=(2.0, -3.0), sigma=(3.0, 5.0), rotation=0.0, noise=0.0):
     """Create a 2D image (101x81 voxels of 0.5 mm) of a rotated anisotropic Gaussian spot, optionally with Gaussian noise."""
     img = ft.createImg([101, 81], spacing=[0.5, 0.5], origin=[-25.0, -20.0])
-    X, Y = np.meshgrid(*ft.getVoxelCentres(img), indexing="ij")
+    X, Y = np.meshgrid(*ft.getVoxelCenters(img), indexing="ij")
     rotationRad = np.deg2rad(rotation)
-    u = (X - centre[0]) * np.cos(rotationRad) + (Y - centre[1]) * np.sin(rotationRad)
-    v = (X - centre[0]) * np.sin(rotationRad) - (Y - centre[1]) * np.cos(rotationRad)
+    u = (X - center[0]) * np.cos(rotationRad) + (Y - center[1]) * np.sin(rotationRad)
+    v = (X - center[0]) * np.sin(rotationRad) - (Y - center[1]) * np.cos(rotationRad)
     arr = amplitude * np.exp(-u**2 / (2 * sigma[0]**2) - v**2 / (2 * sigma[1]**2))
     if noise:
         arr += np.random.default_rng(0).normal(0, noise, arr.shape)
@@ -22,7 +22,7 @@ def _createSpotImg(amplitude=10.0, centre=(2.0, -3.0), sigma=(3.0, 5.0), rotatio
 def _createSpotsImg(spots):
     """Create a 2D image (200x160 voxels of 0.5 mm) with isotropic Gaussian spots given as a list of (x, y, amplitude, sigma)."""
     img = ft.createImg([200, 160], spacing=[0.5, 0.5], origin=[-50.0, -40.0])
-    X, Y = np.meshgrid(*ft.getVoxelCentres(img), indexing="ij")
+    X, Y = np.meshgrid(*ft.getVoxelCenters(img), indexing="ij")
     arr = np.zeros_like(X)
     for x, y, amplitude, sigma in spots:
         arr += amplitude * np.exp(-((X - x)**2 + (Y - y)**2) / (2 * sigma**2))
@@ -155,16 +155,16 @@ class test_fitSpotProfile(unittest.TestCase):
 
     def setUp(self):
         self.amplitude = 7.0
-        self.centre = 1.5
+        self.center = 1.5
         self.sigma = 2.5
         self.pos = np.linspace(-20.0, 20.0, 81)
-        self.vec = self.amplitude * np.exp(-(self.pos - self.centre)**2 / (2 * self.sigma**2))
-        self.vecCentred = self.amplitude * np.exp(-self.pos**2 / (2 * self.sigma**2))
+        self.vec = self.amplitude * np.exp(-(self.pos - self.center)**2 / (2 * self.sigma**2))
+        self.vecCentered = self.amplitude * np.exp(-self.pos**2 / (2 * self.sigma**2))
 
-    def _assertProfileFit(self, result, amplitude, centre, sigma, places=6):
+    def _assertProfileFit(self, result, amplitude, center, sigma, places=6):
         self.assertTrue(result.success)
         self.assertAlmostEqual(result.bestValues["amplitude"], amplitude, places=places)
-        self.assertAlmostEqual(result.bestValues["center"], centre, places=places)
+        self.assertAlmostEqual(result.bestValues["center"], center, places=places)
         self.assertAlmostEqual(result.bestValues["sigma"], sigma, places=places)
 
     def test_fitSpotProfile(self):
@@ -172,7 +172,7 @@ class test_fitSpotProfile(unittest.TestCase):
         self.assertIsInstance(result, ft.fitResult)
         self.assertIs(result.func, ft.modelGauss1D)
         self.assertEqual(list(result.bestValues.keys()), ["amplitude", "center", "sigma", "offset"])
-        self._assertProfileFit(result, self.amplitude, self.centre, self.sigma)
+        self._assertProfileFit(result, self.amplitude, self.center, self.sigma)
         self.assertTrue(np.allclose(result.bestFit, self.vec, atol=1E-6))
         # the model has no background
         self.assertFalse(result.params["offset"].vary)
@@ -184,7 +184,7 @@ class test_fitSpotProfile(unittest.TestCase):
 
     def test_fitSpotProfile_lists(self):
         result = ft.fitSpotProfile(list(self.pos), list(self.vec))
-        self._assertProfileFit(result, self.amplitude, self.centre, self.sigma)
+        self._assertProfileFit(result, self.amplitude, self.center, self.sigma)
 
     def test_fitSpotProfile_cutLevel(self):
         """Only the points with the values not below the cut level are used in the fit and the true parameters are recovered."""
@@ -195,7 +195,7 @@ class test_fitSpotProfile(unittest.TestCase):
                 self.assertEqual(result.nData, int(used.sum()))
                 self.assertLess(result.nData, self.vec.size)
                 self.assertTrue(np.array_equal(result.usedMask, used))
-                self._assertProfileFit(result, self.amplitude, self.centre, self.sigma)
+                self._assertProfileFit(result, self.amplitude, self.center, self.sigma)
                 # the result describes all the points of the profile
                 self.assertTrue(np.array_equal(result.data, self.vec))
                 self.assertTrue(np.array_equal(result.pos, self.pos))
@@ -208,7 +208,7 @@ class test_fitSpotProfile(unittest.TestCase):
             with self.subTest(cutLevel=cutLevel):
                 result = ft.fitSpotProfile(self.pos, vecNoise, cutLevel=cutLevel)
                 self.assertTrue(result.success)
-                for name, valueTrue in {"amplitude": self.amplitude, "center": self.centre, "sigma": self.sigma}.items():
+                for name, valueTrue in {"amplitude": self.amplitude, "center": self.center, "sigma": self.sigma}.items():
                     self.assertGreater(result.params[name].stderr, 0)
                     self.assertAlmostEqual(result.bestValues[name], valueTrue, delta=4 * result.params[name].stderr, msg=name)
 
@@ -228,7 +228,7 @@ class test_fitSpotProfile(unittest.TestCase):
             # the data are not changed
             self.assertTrue(np.array_equal(result.data, vecNoise))
             self.assertAlmostEqual(result.bestValues["amplitude"], self.amplitude, delta=0.1)
-            self.assertAlmostEqual(result.bestValues["center"], self.centre, delta=0.05)
+            self.assertAlmostEqual(result.bestValues["center"], self.center, delta=0.05)
             self.assertAlmostEqual(result.bestValues["sigma"], self.sigma, delta=0.05)
 
     def test_fitSpotProfile_nan(self):
@@ -241,7 +241,7 @@ class test_fitSpotProfile(unittest.TestCase):
                 used = np.isfinite(vecNaN) if cutLevel is None else (np.nan_to_num(vecNaN) >= cutLevel * np.nanmax(vecNaN))
                 self.assertEqual(result.nData, int(used.sum()))
                 self.assertTrue(np.array_equal(result.usedMask, used))
-                self._assertProfileFit(result, self.amplitude, self.centre, self.sigma)
+                self._assertProfileFit(result, self.amplitude, self.center, self.sigma)
 
     def test_fitSpotProfile_fixAmplitude(self):
         result = ft.fitSpotProfile(self.pos, self.vec, fixAmplitude=True)
@@ -249,14 +249,14 @@ class test_fitSpotProfile(unittest.TestCase):
         self.assertEqual(result.bestValues["amplitude"], self.vec.max())
         self.assertEqual(result.params["amplitude"].stderr, 0)
         self.assertEqual(result.varNames, ("center", "sigma"))
-        self._assertProfileFit(result, self.vec.max(), self.centre, self.sigma)
+        self._assertProfileFit(result, self.vec.max(), self.center, self.sigma)
         # the amplitude is fixed to the maximum of all the values, also with noise and a cut level
         vecNoise = self.vec + np.random.default_rng(1).normal(0, 0.1, self.vec.shape)
         resultNoise = ft.fitSpotProfile(self.pos, vecNoise, cutLevel=0.5, fixAmplitude=True)
         self.assertEqual(resultNoise.bestValues["amplitude"], vecNoise.max())
 
-    def test_fitSpotProfile_fixCentreToZero(self):
-        result = ft.fitSpotProfile(self.pos, self.vecCentred, fixCentreToZero=True)
+    def test_fitSpotProfile_fixCenterToZero(self):
+        result = ft.fitSpotProfile(self.pos, self.vecCentered, fixCenterToZero=True)
         self.assertFalse(result.params["center"].vary)
         self.assertEqual(result.bestValues["center"], 0)
         self.assertEqual(result.varNames, ("amplitude", "sigma"))
@@ -267,12 +267,12 @@ class test_fitSpotProfile(unittest.TestCase):
         result = ft.fitSpotProfile(self.pos, vecNoise)
         self.assertTrue(result.success)
         self.assertAlmostEqual(result.bestValues["amplitude"], self.amplitude, delta=0.2)
-        self.assertAlmostEqual(result.bestValues["center"], self.centre, delta=0.1)
+        self.assertAlmostEqual(result.bestValues["center"], self.center, delta=0.1)
         self.assertAlmostEqual(result.bestValues["sigma"], self.sigma, delta=0.1)
 
     def test_fitSpotProfile_method_case(self):
         result = ft.fitSpotProfile(self.pos, self.vec, method="SINGLEGAUSS")  # type: ignore
-        self._assertProfileFit(result, self.amplitude, self.centre, self.sigma)
+        self._assertProfileFit(result, self.amplitude, self.center, self.sigma)
 
     def test_fitSpotProfile_invalid_method(self):
         with self.assertRaises(ValueError):
@@ -300,17 +300,17 @@ class test_fitSpotImg(unittest.TestCase):
 
     def setUp(self):
         self.amplitude = 10.0
-        self.centre = (2.0, -3.0)
+        self.center = (2.0, -3.0)
         self.sigma = (3.0, 5.0)
-        self.imgSpot = _createSpotImg(self.amplitude, self.centre, self.sigma)
-        self.imgSpotCentred = _createSpotImg(self.amplitude, (0.0, 0.0), self.sigma)
+        self.imgSpot = _createSpotImg(self.amplitude, self.center, self.sigma)
+        self.imgSpotCentered = _createSpotImg(self.amplitude, (0.0, 0.0), self.sigma)
 
-    def _assertSpotFit(self, result, amplitude, centre, sigma, rotation, delta=1E-3):
+    def _assertSpotFit(self, result, amplitude, center, sigma, rotation, delta=1E-3):
         """Check the fitted parameters, accounting for the equivalence of swapping the sigmas with a rotation by 90 degrees."""
         self.assertTrue(result.success)
         self.assertAlmostEqual(result.bestValues["amplitude"], amplitude, delta=delta * amplitude)
-        self.assertAlmostEqual(result.bestValues["centerX"], centre[0], delta=delta)
-        self.assertAlmostEqual(result.bestValues["centerY"], centre[1], delta=delta)
+        self.assertAlmostEqual(result.bestValues["centerX"], center[0], delta=delta)
+        self.assertAlmostEqual(result.bestValues["centerY"], center[1], delta=delta)
         if abs(result.bestValues["sigmaX"] - sigma[0]) < abs(result.bestValues["sigmaX"] - sigma[1]):
             expectedSigma, expectedRotation = sigma, rotation
         else:
@@ -325,7 +325,7 @@ class test_fitSpotImg(unittest.TestCase):
         self.assertIsInstance(result, ft.fitResult)
         self.assertIs(result.func, ft.modelGauss2D)
         self.assertEqual(list(result.bestValues.keys()), ["amplitude", "centerX", "centerY", "sigmaX", "sigmaY", "rotation", "offset"])
-        self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, 0.0, delta=1E-6)
+        self._assertSpotFit(result, self.amplitude, self.center, self.sigma, 0.0, delta=1E-6)
         # the model has no background
         self.assertFalse(result.params["offset"].vary)
         self.assertEqual(result.bestValues["offset"], 0)
@@ -351,13 +351,13 @@ class test_fitSpotImg(unittest.TestCase):
     def test_fitSpotImg_rotated(self):
         for rotation in [20.0, 45.0, 70.0, 90.0, 135.0]:
             with self.subTest(rotation=rotation):
-                result = ft.fitSpotImg(_createSpotImg(self.amplitude, self.centre, self.sigma, rotation=rotation))
-                self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, rotation, delta=1E-6)
+                result = ft.fitSpotImg(_createSpotImg(self.amplitude, self.center, self.sigma, rotation=rotation))
+                self._assertSpotFit(result, self.amplitude, self.center, self.sigma, rotation, delta=1E-6)
 
     def test_fitSpotImg_cutLevel(self):
         """The voxels with the values below the cut level are excluded from the fit and not set to zero, so the true parameters are recovered."""
         for rotation in [0.0, 30.0]:
-            imgSpot = _createSpotImg(self.amplitude, self.centre, self.sigma, rotation=rotation)
+            imgSpot = _createSpotImg(self.amplitude, self.center, self.sigma, rotation=rotation)
             arrSpot = sitk.GetArrayFromImage(imgSpot)
             for cutLevel in [0.1, 0.3, 0.5, 0.8]:
                 with self.subTest(rotation=rotation, cutLevel=cutLevel):
@@ -366,15 +366,15 @@ class test_fitSpotImg(unittest.TestCase):
                     self.assertEqual(result.nData, int(used.sum()))
                     self.assertLess(result.nData, arrSpot.size)
                     self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.usedMask), used))
-                    self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, rotation, delta=1E-6)
+                    self._assertSpotFit(result, self.amplitude, self.center, self.sigma, rotation, delta=1E-6)
                     # the result describes all the voxels of the image: the data are not changed and the fitted spot is the whole spot
                     self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.data), arrSpot))
                     self.assertTrue(np.allclose(sitk.GetArrayFromImage(result.bestFit), arrSpot, atol=1E-6))
 
     def test_fitSpotImg_cutLevel_noise(self):
         """With noise, the fitted parameters agree with the true ones within 4 standard deviations for any cut level."""
-        imgSpotNoise = _createSpotImg(self.amplitude, self.centre, self.sigma, rotation=30.0, noise=0.2)
-        valuesTrue = {"amplitude": self.amplitude, "centerX": self.centre[0], "centerY": self.centre[1], "sigmaX": self.sigma[0], "sigmaY": self.sigma[1], "rotation": 30.0}
+        imgSpotNoise = _createSpotImg(self.amplitude, self.center, self.sigma, rotation=30.0, noise=0.2)
+        valuesTrue = {"amplitude": self.amplitude, "centerX": self.center[0], "centerY": self.center[1], "sigmaX": self.sigma[0], "sigmaY": self.sigma[1], "rotation": 30.0}
         for cutLevel in [None, 0, 0.1, 0.3, 0.5, 0.8]:
             with self.subTest(cutLevel=cutLevel):
                 result = ft.fitSpotImg(imgSpotNoise, cutLevel=cutLevel)
@@ -385,7 +385,7 @@ class test_fitSpotImg(unittest.TestCase):
 
     def test_fitSpotImg_cutLevel_None(self):
         """By default (cutLevel=None) all the voxels are used, with cutLevel=0 the voxels with negative values are not used."""
-        imgSpotNoise = _createSpotImg(self.amplitude, self.centre, self.sigma, noise=0.2)
+        imgSpotNoise = _createSpotImg(self.amplitude, self.center, self.sigma, noise=0.2)
         arrSpotNoise = sitk.GetArrayFromImage(imgSpotNoise)
         self.assertTrue((arrSpotNoise < 0).any())
         resultDefault = ft.fitSpotImg(imgSpotNoise)
@@ -399,7 +399,7 @@ class test_fitSpotImg(unittest.TestCase):
         for result in (resultZero, resultNone):
             # the data are not changed
             self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.data), arrSpotNoise))
-            self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, 0.0, delta=0.05)
+            self._assertSpotFit(result, self.amplitude, self.center, self.sigma, 0.0, delta=0.05)
 
     def test_fitSpotImg_nan(self):
         """The voxels with NaN values are not used."""
@@ -413,7 +413,7 @@ class test_fitSpotImg(unittest.TestCase):
                 used = np.isfinite(arrSpotNaN) if cutLevel is None else (np.nan_to_num(arrSpotNaN) >= cutLevel * np.nanmax(arrSpotNaN))
                 self.assertEqual(result.nData, int(used.sum()))
                 self.assertTrue(np.array_equal(sitk.GetArrayFromImage(result.usedMask), used))
-                self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, 0.0, delta=1E-6)
+                self._assertSpotFit(result, self.amplitude, self.center, self.sigma, 0.0, delta=1E-6)
 
     def test_fitSpotImg_fixAmplitude(self):
         result = ft.fitSpotImg(self.imgSpot, fixAmplitude=True)
@@ -421,14 +421,14 @@ class test_fitSpotImg(unittest.TestCase):
         self.assertEqual(result.bestValues["amplitude"], ft.getStatistics(self.imgSpot).GetMaximum())
         self.assertEqual(result.params["amplitude"].stderr, 0)
         self.assertEqual(result.varNames, ("centerX", "centerY", "sigmaX", "sigmaY", "rotation"))
-        self._assertSpotFit(result, ft.getStatistics(self.imgSpot).GetMaximum(), self.centre, self.sigma, 0.0, delta=1E-6)
+        self._assertSpotFit(result, ft.getStatistics(self.imgSpot).GetMaximum(), self.center, self.sigma, 0.0, delta=1E-6)
         # the amplitude is fixed to the maximum of all the voxels, also with noise and a cut level
-        imgSpotNoise = _createSpotImg(self.amplitude, self.centre, self.sigma, noise=0.2)
+        imgSpotNoise = _createSpotImg(self.amplitude, self.center, self.sigma, noise=0.2)
         resultNoise = ft.fitSpotImg(imgSpotNoise, cutLevel=0.5, fixAmplitude=True)
         self.assertEqual(resultNoise.bestValues["amplitude"], ft.getStatistics(imgSpotNoise).GetMaximum())
 
-    def test_fitSpotImg_fixCentreToZero(self):
-        result = ft.fitSpotImg(self.imgSpotCentred, fixCentreToZero=True)
+    def test_fitSpotImg_fixCenterToZero(self):
+        result = ft.fitSpotImg(self.imgSpotCentered, fixCenterToZero=True)
         self.assertFalse(result.params["centerX"].vary)
         self.assertFalse(result.params["centerY"].vary)
         self.assertEqual(result.bestValues["centerX"], 0)
@@ -437,16 +437,16 @@ class test_fitSpotImg(unittest.TestCase):
         self._assertSpotFit(result, self.amplitude, (0.0, 0.0), self.sigma, 0.0, delta=1E-6)
 
     def test_fitSpotImg_noise(self):
-        result = ft.fitSpotImg(_createSpotImg(self.amplitude, self.centre, self.sigma, rotation=30.0, noise=0.2))
-        self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, 30.0, delta=0.05)
+        result = ft.fitSpotImg(_createSpotImg(self.amplitude, self.center, self.sigma, rotation=30.0, noise=0.2))
+        self._assertSpotFit(result, self.amplitude, self.center, self.sigma, 30.0, delta=0.05)
 
     def test_fitSpotImg_round(self):
         """For a round spot the rotation cannot be determined (it has a large uncertainty) and the other parameters are fitted correctly."""
-        result = ft.fitSpotImg(_createSpotImg(self.amplitude, self.centre, (4.0, 4.0), noise=0.2))
+        result = ft.fitSpotImg(_createSpotImg(self.amplitude, self.center, (4.0, 4.0), noise=0.2))
         self.assertTrue(result.success)
         self.assertAlmostEqual(result.bestValues["amplitude"], self.amplitude, delta=0.1)
-        self.assertAlmostEqual(result.bestValues["centerX"], self.centre[0], delta=0.05)
-        self.assertAlmostEqual(result.bestValues["centerY"], self.centre[1], delta=0.05)
+        self.assertAlmostEqual(result.bestValues["centerX"], self.center[0], delta=0.05)
+        self.assertAlmostEqual(result.bestValues["centerY"], self.center[1], delta=0.05)
         self.assertAlmostEqual(result.bestValues["sigmaX"], 4.0, delta=0.05)
         self.assertAlmostEqual(result.bestValues["sigmaY"], 4.0, delta=0.05)
         self.assertGreater(result.params["rotation"].stderr, 5)
@@ -456,20 +456,20 @@ class test_fitSpotImg(unittest.TestCase):
     def test_fitSpotImg_physical_positions(self):
         """The fit is performed at the physical positions of the voxels, so the result does not depend on the direction of the image axes."""
         for rotation in [0.0, 30.0]:
-            imgSpot = _createSpotImg(self.amplitude, self.centre, self.sigma, rotation=rotation)
+            imgSpot = _createSpotImg(self.amplitude, self.center, self.sigma, rotation=rotation)
             for flipAxes in [[True, False], [False, True], [True, True]]:
                 with self.subTest(rotation=rotation, flipAxes=flipAxes):
                     imgSpotFlipped = sitk.Flip(imgSpot, flipAxes)
                     self.assertNotEqual(imgSpotFlipped.GetDirection(), imgSpot.GetDirection())
                     result = ft.fitSpotImg(imgSpotFlipped, cutLevel=0.3)
-                    self._assertSpotFit(result, self.amplitude, self.centre, self.sigma, rotation, delta=1E-6)
+                    self._assertSpotFit(result, self.amplitude, self.center, self.sigma, rotation, delta=1E-6)
                     self.assertTrue(ft.compareImgFoR(result.bestFit, imgSpotFlipped))
 
     def test_fitSpotImg_integer_img(self):
         """An image of an integer type is fitted in the same way."""
         imgSpotInteger = sitk.Cast(sitk.Round(self.imgSpot * 100), sitk.sitkUInt16)
         result = ft.fitSpotImg(imgSpotInteger, cutLevel=0.1)
-        self._assertSpotFit(result, 100 * self.amplitude, self.centre, self.sigma, 0.0, delta=1E-3)
+        self._assertSpotFit(result, 100 * self.amplitude, self.center, self.sigma, 0.0, delta=1E-3)
 
     def test_fitSpotImg_invalid_img(self):
         with self.assertRaises(TypeError):

@@ -395,9 +395,9 @@ def calcContours(imgMask: SITKImage, level: Numeric = 0.5, displayInfo: bool = F
 
 
 def convertRayTargetToIsoPlane(rayTarget: NDArray, SAD: Iterable[Numeric]) -> NDArray:
-    """Calculate beam position in the isocentre plane.
+    """Calculate beam position in the isocenter plane.
 
-    The function calculates the beam positions in the isocentre plane, 
+    The function calculates the beam positions in the isocenter plane, 
     based on the target position and distance to the virtual point (SAD). 
 
 
@@ -413,7 +413,7 @@ def convertRayTargetToIsoPlane(rayTarget: NDArray, SAD: Iterable[Numeric]) -> ND
     Returns
     -------
     Nx3 numpy array
-        An Nx3 array with the ray positions in the isocentre plane.
+        An Nx3 array with the ray positions in the isocenter plane.
 
     Notes
     -----

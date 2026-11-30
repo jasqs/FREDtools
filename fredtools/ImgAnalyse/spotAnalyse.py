@@ -103,7 +103,7 @@ def findSpots(img: SITKImage, DCO: Annotated[Numeric, Field(strict=True, ge=0, l
     return imgLabel
 
 
-def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | None = None, fixAmplitude: bool = False, fixCentreToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> fitResult:
+def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | None = None, fixAmplitude: bool = False, fixCenterToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> fitResult:
     """Fit a gaussian-like function to profile.
 
     The function fits a gaussian-like function defined by `method` to a profile
@@ -125,8 +125,8 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | 
     fixAmplitude : bool, optional
         Fix the amplitude to the maximum value of `vec` and do not use it
         in the fitting. (def. False)
-    fixCentreToZero : bool, optional
-        Fix the centre to zero and do not use it in the fitting. (def. False)
+    fixCenterToZero : bool, optional
+        Fix the center to zero and do not use it in the fitting. (def. False)
     method : {"singleGauss"}, optional
         Method of the fitting. Only single gaussian fitting is implemented now. (def. "singleGauss")
 
@@ -209,7 +209,7 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | 
             params = ft.guessGauss1D(vec, pos, dataRange=dataRange, offset=0)
             if fixAmplitude:
                 params["amplitude"] = ft.fitParam(np.nanmax(np.asarray(vec)), vary=False)
-            if fixCentreToZero:
+            if fixCenterToZero:
                 params["center"] = ft.fitParam(0, vary=False)
             _logger.debug(f"Initial parameters: {params}")
 
@@ -220,12 +220,12 @@ def fitSpotProfile(pos: ArrayLike, vec: ArrayLike, cutLevel: NonNegativeFloat | 
             raise error
 
 
-def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = None, fixAmplitude: bool = False, fixCentreToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> fitResult:
+def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = None, fixAmplitude: bool = False, fixCenterToZero: bool = False, method: Literal["singleGauss"] = "singleGauss") -> fitResult:
     """Fit a 2D gaussian-like function to spot image.
 
     The function fits a 2D gaussian-like function defined by `method` to a spot image
     defined as `img` parameter, which is a 2D SimpleITK image. The fit is performed with
-    the `fit` function at the physical positions of the voxel centres. For the "singleGauss"
+    the `fit` function at the physical positions of the voxel centers. For the "singleGauss"
     method, the fitted model is `modelGauss2D` without a background, i.e. with the offset
     fixed to zero.
 
@@ -241,8 +241,8 @@ def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = None, fixAmpl
     fixAmplitude : bool, optional
         Fix the amplitude to the maximum value of `img` and do not use it
         in the fitting. (def. False)
-    fixCentreToZero : bool, optional
-        Fix the centre to zero and do not use it in the fitting. (def. False)
+    fixCenterToZero : bool, optional
+        Fix the center to zero and do not use it in the fitting. (def. False)
     method : {"singleGauss"}, optional
         Method of the fitting. Only single gaussian fitting is implemented now. (def. "singleGauss")
 
@@ -321,7 +321,7 @@ def fitSpotImg(img: SITKImage, cutLevel: NonNegativeFloat | None = None, fixAmpl
             params = ft.guessGauss2D(img, dataRange=dataRange, offset=0)
             if fixAmplitude:
                 params["amplitude"] = ft.fitParam(ft.getStatistics(img).GetMaximum(), vary=False)
-            if fixCentreToZero:
+            if fixCenterToZero:
                 params["centerX"] = ft.fitParam(0, vary=False)
                 params["centerY"] = ft.fitParam(0, vary=False)
             _logger.debug(f"Initial parameters: {params}")

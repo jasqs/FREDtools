@@ -239,9 +239,9 @@ def _getGuessData(data: Any, pos: Any, mask: Any, dataRange: Any, posNo: int, po
 
 
 def _getGaussMoments(positions: list[NDArray], values: NDArray, offset: Numeric | None) -> tuple[float, float, NDArray, NDArray]:
-    """Estimate the offset, the amplitude, the centre and the covariance matrix (squared widths) of a Gaussian peak in one or two dimensions.
+    """Estimate the offset, the amplitude, the center and the covariance matrix (squared widths) of a Gaussian peak in one or two dimensions.
 
-    The offset, when not given, is the 5th percentile of the values, and the amplitude is the maximum above the offset. The centre and
+    The offset, when not given, is the 5th percentile of the values, and the amplitude is the maximum above the offset. The center and
     the covariance matrix are the first and the second moments of the positions, weighted with the values above the offset, for the points
     of the peak, i.e. with the values above half of the amplitude (or all the points, when all are above it). The covariance matrix is
     corrected for using only the top part of the Gaussian, and the widths are not smaller than half of the mean distance between the points.
@@ -332,7 +332,7 @@ def guessGauss1D(data: ArrayLike, pos: ArrayLike, mask: ArrayLike | None = None,
     The same `mask` and `dataRange` should be given here and to `fit`. The estimation assumes
     a single peak of positive values, sampled at positions which are spaced more or less regularly:
     the start value of the offset is the 5th percentile of the used data values, the amplitude is
-    the maximum above the offset, and the centre and the sigma are calculated from the positions of
+    the maximum above the offset, and the center and the sigma are calculated from the positions of
     the points with the values above half of the amplitude, weighted with their values.
 
     When only the top of the peak is used (e.g. the points below half of the maximum are excluded with
@@ -415,7 +415,7 @@ def guessGauss2D(data: ArrayLike | SITKImage, pos: tuple[ArrayLike, ...] | None 
     The same `mask` and `dataRange` should be given here and to `fit`. The estimation assumes
     a single peak of positive values, sampled at positions which are spaced more or less regularly
     (e.g. the voxels of an image): the start value of the offset is the 5th percentile of the used
-    data values, the amplitude is the maximum above the offset, and the centre, the sigmas and
+    data values, the amplitude is the maximum above the offset, and the center, the sigmas and
     the rotation are calculated from the positions of the points with the values above half of
     the amplitude, weighted with their values.
 

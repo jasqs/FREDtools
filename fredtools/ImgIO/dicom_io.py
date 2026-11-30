@@ -395,7 +395,7 @@ def getRNIsocenter(fileName: PathLike, displayInfo: bool = False) -> tuple:
     The function retrieves the isocenter position defined in the RN dicom file.
     The isocenter is defined for each field separately but usually, it is the same
     for all fields. If it is not the same then a warning is raised and a geometrical
-    centre is returned.
+    center is returned.
 
     Parameters
     ----------
@@ -454,7 +454,7 @@ def getRNIsocenter(fileName: PathLike, displayInfo: bool = False) -> tuple:
 
     # check if all values are the same
     if not isocenterPosition.shape[0] == 1:
-        _logger.warning(f"Not all isocenter positions are the same. Found isocenter positions:\n {isocenterPosition} \nThe geometrical centre will be returned.")
+        _logger.warning(f"Not all isocenter positions are the same. Found isocenter positions:\n {isocenterPosition} \nThe geometrical center will be returned.")
         isocenterPosition = np.mean(isocenterPosition, axis=0).tolist()
     else:
         isocenterPosition = isocenterPosition[0]
@@ -543,7 +543,7 @@ def getRNSpots(fileName: PathLike, displayInfo: bool = False) -> DataFrame:
         fieldNo = int(IonBeamDataset.BeamNumber)
         fieldName = IonBeamDataset.BeamName
 
-        # get the field isocentre
+        # get the field isocenter
         isocenterPos = np.array(IonBeamDataset.IonControlPointSequence[0].IsocenterPosition).tolist()
 
         # get the field RS IDs

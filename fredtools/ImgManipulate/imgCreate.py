@@ -3,7 +3,7 @@ from fredtools import getLogger
 _logger = getLogger(__name__)
 
 
-def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0, spacing: Sequence[Numeric] = [1, 1, 1], origin: Sequence[Numeric] = [0.5, 0.5, 0.5], centred: bool = False, fillRandom: bool = False, dtype: DTypeLike = "float32", displayInfo: bool = False) -> SITKImage:
+def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0, spacing: Sequence[Numeric] = [1, 1, 1], origin: Sequence[Numeric] = [0.5, 0.5, 0.5], centered: bool = False, fillRandom: bool = False, dtype: DTypeLike = "float32", displayInfo: bool = False) -> SITKImage:
     """Create an empty image with a given size, spacing, and origin.
 
     The function creates an empty image, i.e. filled with 0 values
@@ -22,9 +22,9 @@ def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0
         The spacing between pixels in each dimension. Must be a sequence of numbers. (def. [1, 1, 1])
     origin : Sequence[Numeric], optional
         The origin of the image in each dimension. Must be a sequence of numbers.
-        It is ignored when `centred` is True. (def. [0.5, 0.5, 0.5])
-    centred : bool, optional
-        If True, the origin is centred and the `origin` parameter is ignored. (def. False)
+        It is ignored when `centered` is True. (def. [0.5, 0.5, 0.5])
+    centered : bool, optional
+        If True, the origin is centered and the `origin` parameter is ignored. (def. False)
     fillRandom : bool, optional
         If True, the image is filled with random Gaussian white noise (mean=10, std=1).
         For integer data types, the noise has integer values. (def. False)
@@ -58,7 +58,7 @@ def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0
         createConeMask : create a cone mask.
         createEllipseMask : create an ellipse mask.
         createBoxMask : create a box mask.
-        createImgFromFunction : create an image from a function of the voxel centres.
+        createImgFromFunction : create an image from a function of the voxel centers.
     """
     import SimpleITK as sitk
     import fredtools as ft
@@ -86,7 +86,7 @@ def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0
     img = sitk.Image(list(size), sitkType, components)
     img.SetSpacing(list(spacing))
 
-    if centred:
+    if centered:
         img.SetOrigin([- 0.5 * siz * spe + spe * 0.5 for spe, siz in zip(spacing, size)])
     else:
         img.SetOrigin(list(origin))
@@ -101,19 +101,19 @@ def createImg(size: Sequence[int] = [10, 20, 30], components: NonNegativeInt = 0
 
 
 def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayInfo: bool = False) -> SITKImage:
-    """Create an image from a function of the voxel centres.
+    """Create an image from a function of the voxel centers.
 
     The function creates a new image with the same frame of reference (size,
     spacing, origin, and direction) and pixel type as `img`, defined as a SimpleITK
     image object, and fills each voxel with the value of `function` evaluated at
-    the physical position of the voxel centre, i.e. function(x, y, z) for 3D images
+    the physical position of the voxel center, i.e. function(x, y, z) for 3D images
     and function(x, y) for 2D images. Only the frame of reference and the pixel type
     of `img` are used and its values are ignored.
 
-    The positions of the voxel centres are taken from `getVoxelCentresGrid`. They are
+    The positions of the voxel centers are taken from `getVoxelCentersGrid`. They are
     calculated in float64 precision with the same formula as in SimpleITK, i.e.
     origin + direction * spacing * index, therefore, they are equal to the positions
-    given by `getVoxelCentres` or by the SimpleITK `TransformIndexToPhysicalPoint` function.
+    given by `getVoxelCenters` or by the SimpleITK `TransformIndexToPhysicalPoint` function.
 
     Parameters
     ----------
@@ -121,7 +121,7 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
         An object of a SimpleITK 2D or 3D scalar image.
     function : callable
         A function of 2 or 3 arguments, for 2D or 3D images, respectively. Each argument
-        is a float64 numpy array with the voxel centre positions along an axis (x, y, z),
+        is a float64 numpy array with the voxel center positions along an axis (x, y, z),
         of the numpy shape of the image, i.e. (nz, ny, nx) for 3D images. The arrays are
         read-only, therefore, the function must not modify them in place. The function
         must return an array of the same shape or an array that can be broadcast to it,
@@ -149,8 +149,8 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
     --------
         createImg : create an empty image.
         mapStructToImg : mapping a structure to an image to create a mask.
-        getVoxelCentres : get voxel centres.
-        getVoxelCentresGrid : get physical positions of voxel centres as a grid.
+        getVoxelCenters : get voxel centers.
+        getVoxelCentersGrid : get physical positions of voxel centers as a grid.
 
     Notes
     -----
@@ -162,12 +162,12 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
     --------
     Create a 3D image with a dose gradient along the X axis.
 
-    >>> img = fredtools.createImg([60, 60, 60], spacing=[0.5, 0.5, 0.5], centred=True, dtype="float64")
+    >>> img = fredtools.createImg([60, 60, 60], spacing=[0.5, 0.5, 0.5], centered=True, dtype="float64")
     >>> imgDose = fredtools.createImgFromFunction(img, lambda x, y, z: 1.2 + 0.04 * x)
 
     Create a binary mask of a sphere with a radius of 5 mm.
 
-    >>> img = fredtools.createImg([60, 60, 60], spacing=[0.5, 0.5, 0.5], centred=True, dtype="uint8")
+    >>> img = fredtools.createImg([60, 60, 60], spacing=[0.5, 0.5, 0.5], centered=True, dtype="uint8")
     >>> imgMask = fredtools.createImgFromFunction(img, lambda x, y, z: x**2 + y**2 + z**2 <= 5**2)
     """
     import numpy as np
@@ -193,15 +193,15 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
         _logger.error(error)
         raise error
 
-    # get the voxel centre positions, equal to those from the SimpleITK TransformIndexToPhysicalPoint function
-    voxelCentres = ft.getVoxelCentresGrid(img)
+    # get the voxel center positions, equal to those from the SimpleITK TransformIndexToPhysicalPoint function
+    voxelCenters = ft.getVoxelCentersGrid(img)
 
-    # evaluate the function at the voxel centres
-    arr = np.asarray(function(*voxelCentres), dtype=np.float64)
+    # evaluate the function at the voxel centers
+    arr = np.asarray(function(*voxelCenters), dtype=np.float64)
     try:
-        arr = np.broadcast_to(arr, voxelCentres[0].shape)
+        arr = np.broadcast_to(arr, voxelCenters[0].shape)
     except ValueError:
-        error = ValueError(f"The function result of shape {arr.shape} cannot be broadcast to the image shape {voxelCentres[0].shape} (numpy order, i.e. (nz, ny, nx) for 3D images).")
+        error = ValueError(f"The function result of shape {arr.shape} cannot be broadcast to the image shape {voxelCenters[0].shape} (numpy order, i.e. (nz, ny, nx) for 3D images).")
         _logger.error(error)
         raise error
 
@@ -233,7 +233,7 @@ def createImgFromFunction(img: SITKImage, function: Callable[..., Any], displayI
 def createEllipseMask(img: SITKImage, point: PointLike, radii: Numeric | Sequence[Numeric], displayInfo: bool = False) -> SITKImage:
     """Create an Ellipse mask in the image field of reference.
 
-    The function creates an ellipse mask, defined with the centre and radii
+    The function creates an ellipse mask, defined with the center and radii
     in the frame of reference of an image defined as a SimpleITK image 
     object. Any dimension, i.e. 2D-4D, of the image is supported.
 
@@ -242,7 +242,7 @@ def createEllipseMask(img: SITKImage, point: PointLike, radii: Numeric | Sequenc
     img : SimpleITK Image
         An object of a SimpleITK image.
     point : array_like
-        A point describing the position of the centre of the ellipse. The dimension must match the image dimension.
+        A point describing the position of the center of the ellipse. The dimension must match the image dimension.
     radii : scalar or sequence (list/tuple)
         Radii of the ellipse for each dimension in [mm] (physical units, not voxels).
         It might be a scalar, then the same radii will be used in each direction.
@@ -339,9 +339,9 @@ def createConeMask(img: SITKImage, startPoint: PointLike, endPoint: PointLike, s
     img : SimpleITK Image
         Object of a SimpleITK 3D image.
     startPoint : array_like
-        3-element point describing the position of the centre of the first cone base.
+        3-element point describing the position of the center of the first cone base.
     endPoint : array_like
-        3-element point describing the position of the centre of the second cone base.
+        3-element point describing the position of the center of the second cone base.
     startRadius : scalar
         Radius of the first cone base in [mm] (physical units, not voxels).
     endRadius : scalar
@@ -432,9 +432,9 @@ def createCylinderMask(img: SITKImage, startPoint: PointLike, endPoint: PointLik
     img : SimpleITK Image
         Object of a SimpleITK 3D image.
     startPoint : array_like
-        3-element point describing the position of the centre of the first cylinder base.
+        3-element point describing the position of the center of the first cylinder base.
     endPoint : array_like
-        3-element point describing the position of the centre of the second cylinder base.
+        3-element point describing the position of the center of the second cylinder base.
     radius : scalar
         Radius of the cylinder in [mm] (physical units, not voxels).
     displayInfo : bool, optional
@@ -473,7 +473,7 @@ def createCylinderMask(img: SITKImage, startPoint: PointLike, endPoint: PointLik
 def createBoxMask(img: SITKImage, point: PointLike, size: Numeric | Sequence[Numeric], displayInfo: bool = False) -> SITKImage:
     """Create a Box mask in the image field of reference.
 
-    The function creates a box mask, defined with the centre point and size
+    The function creates a box mask, defined with the center point and size
     in the frame of reference of an image defined as a SimpleITK image
     object. Any dimension, i.e. 2D-4D, of the image is supported.
 
@@ -482,7 +482,7 @@ def createBoxMask(img: SITKImage, point: PointLike, size: Numeric | Sequence[Num
     img : SimpleITK Image
         An object of a SimpleITK image.
     point : array_like
-        A point describing the position of the centre of the box. The dimension must match the image dimension.
+        A point describing the position of the center of the box. The dimension must match the image dimension.
     size : scalar or sequence (list/tuple)
         Size of the box for each dimension in [mm] (physical units, not voxels).
         It might be a scalar, then the same size will be used in each direction.
@@ -540,7 +540,7 @@ def createBoxMask(img: SITKImage, point: PointLike, size: Numeric | Sequence[Num
         _logger.error(error)
         raise error
 
-    # convert centre of box to corner
+    # convert center of box to corner
     point = np.array(point) - 0.5 * np.array(size)
 
     # create box and mapping objects

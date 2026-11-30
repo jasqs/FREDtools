@@ -14,7 +14,7 @@ class test_CreateImg(unittest.TestCase):
         self.assertEqual(img.GetPixelID(), sitk.sitkFloat32)
 
     def test_createImg_custom(self):
-        img = ft.createImg(size=[5, 5], components=7, spacing=[0.5, 0.5], centred=True)
+        img = ft.createImg(size=[5, 5], components=7, spacing=[0.5, 0.5], centered=True)
         self.assertEqual(img.GetSize(), (5, 5))
         self.assertEqual(img.GetSpacing(), (0.5, 0.5))
         self.assertEqual(img.GetOrigin(), (-1.0, -1.0))
@@ -85,7 +85,7 @@ class test_CreateImg(unittest.TestCase):
 class test_CreateImgFromFunction(unittest.TestCase):
 
     def setUp(self):
-        # dyadic geometry, so that the voxel centres are represented exactly in float64
+        # dyadic geometry, so that the voxel centers are represented exactly in float64
         self.img = ft.createImg(size=[5, 6, 7], spacing=[0.5, 0.25, 2], origin=[-1.25, 0.375, 3], dtype="float64")
 
     @staticmethod
@@ -94,7 +94,7 @@ class test_CreateImgFromFunction(unittest.TestCase):
 
     def test_createImgFromFunction_affine(self):
         imgOut = ft.createImgFromFunction(self.img, self.affine)
-        zz, yy, xx = np.meshgrid(*ft.getVoxelCentres(self.img)[::-1], indexing="ij")
+        zz, yy, xx = np.meshgrid(*ft.getVoxelCenters(self.img)[::-1], indexing="ij")
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgOut), self.affine(xx, yy, zz)))
 
     def test_createImgFromFunction_rotated(self):
@@ -106,7 +106,7 @@ class test_CreateImgFromFunction(unittest.TestCase):
             np.testing.assert_allclose(voxelPositions[index[::-1]], self.img.TransformIndexToPhysicalPoint(index), rtol=0, atol=1e-12)
 
     def test_createImgFromFunction_voxel_positions(self):
-        """The positions given to the function are those of getVoxelCentresGrid and are equal to the positions calculated
+        """The positions given to the function are those of getVoxelCentersGrid and are equal to the positions calculated
         with the formula origin + direction * spacing * index, summed in the order of the index axes."""
         from scipy.spatial.transform import Rotation
         imgRotated = sitk.Image(self.img)
@@ -121,7 +121,7 @@ class test_CreateImgFromFunction(unittest.TestCase):
                         expected = expected + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
                     imgAxis = ft.createImgFromFunction(img, lambda x, y, z, axis=axis: [x, y, z][axis])
                     self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgAxis), np.broadcast_to(expected, img.GetSize()[::-1])))
-                    self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgAxis), ft.getVoxelCentresGrid(img)[axis]))
+                    self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgAxis), ft.getVoxelCentersGrid(img)[axis]))
 
     def test_createImgFromFunction_readonly_positions(self):
         """The positions given to the function are read-only and cannot be modified in place."""
@@ -133,12 +133,12 @@ class test_CreateImgFromFunction(unittest.TestCase):
             ft.createImgFromFunction(self.img, modifyInPlace)
         # a function not modifying its arguments in place works
         imgOut = ft.createImgFromFunction(self.img, lambda x, y, z: x + 1)
-        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgOut), ft.getVoxelCentresGrid(self.img)[0] + 1))
+        self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgOut), ft.getVoxelCentersGrid(self.img)[0] + 1))
 
     def test_createImgFromFunction_2D(self):
         img = ft.createImg(size=[5, 6], spacing=[0.5, 0.25], origin=[-1.25, 0.375], dtype="float64")
         imgOut = ft.createImgFromFunction(img, lambda x, y: x - 2 * y)
-        yy, xx = np.meshgrid(*ft.getVoxelCentres(img)[::-1], indexing="ij")
+        yy, xx = np.meshgrid(*ft.getVoxelCenters(img)[::-1], indexing="ij")
         self.assertEqual(imgOut.GetSize(), (5, 6))
         self.assertTrue(np.array_equal(sitk.GetArrayFromImage(imgOut), xx - 2 * yy))
 
@@ -163,7 +163,7 @@ class test_CreateImgFromFunction(unittest.TestCase):
         self.assertEqual(sitk.GetArrayFromImage(imgOut).flatten().tolist(), [-1, 2])
 
     def test_createImgFromFunction_mask(self):
-        img = ft.createImg(size=[20, 20, 20], centred=True, dtype="uint8")
+        img = ft.createImg(size=[20, 20, 20], centered=True, dtype="uint8")
         imgMask = ft.createImgFromFunction(img, lambda x, y, z: x**2 + y**2 + z**2 <= 5**2)
         self.assertTrue(ft._imgTypeChecker.isSITK_maskBinary(imgMask))
         self.assertGreater(sitk.GetArrayViewFromImage(imgMask).sum(), 0)

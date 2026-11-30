@@ -159,7 +159,7 @@ class DVH(object):
 
     @property
     def doseDiffCenters(self) -> NDArray:
-        """Return a numpy array containing the dose bin centres for differential type."""
+        """Return a numpy array containing the dose bin centers for differential type."""
         return np.asarray(self._doseDiffCenters)
 
     @property

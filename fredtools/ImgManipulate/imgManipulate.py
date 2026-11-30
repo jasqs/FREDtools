@@ -246,12 +246,12 @@ def mapStructToImg(img: SITKImage, RSfileName: PathLike, structName: str, binary
     imgMaskBase = ft.createImg(size=[img.GetSize()[0], img.GetSize()[1], int(np.ceil(((StructurePolygonsDepths.max() - StructurePolygonsDepths.min())/StructureSpacingZ))+3)],
                                origin=[img.GetOrigin()[0], img.GetOrigin()[1], imgMaskOriginZ],
                                spacing=[img.GetSpacing()[0], img.GetSpacing()[1], StructureSpacingZ],
-                               centred=False)
+                               centered=False)
     imgMaskBase.SetDirection(img.GetDirection())
     imgMaskBase = sitk.Cast(imgMaskBase, sitk.sitkFloat64)
 
     # verify if all contour depths are present in the mask depths (with the precision of the contour distances)
-    imgMaskBaseDepths = np.asarray(ft.getVoxelCentres(imgMaskBase)[2])
+    imgMaskBaseDepths = np.asarray(ft.getVoxelCenters(imgMaskBase)[2])
     if not np.all(np.min(np.abs(np.asarray(StructurePolygonsDepths)[:, np.newaxis] - imgMaskBaseDepths[np.newaxis, :]), axis=1) < 1e-3):
         error = RuntimeError(f"Not all depths defined in contour are represented in the created mask.")
         _logger.debug(str(error) + f" Structure depths: {StructurePolygonsDepths}, Mask depths: {imgMaskBaseDepths}")
@@ -425,7 +425,7 @@ def _getStructureArray(StructurePolygonPx: ShapePolygon) -> NDArray:
 
     # fill pixels inside the contour
     """
-    note: the pixels with the centre inside the polygon are set to 1; the pixels crossed by the contour are set below to the
+    note: the pixels with the center inside the polygon are set to 1; the pixels crossed by the contour are set below to the
           area inside the polygon, so the remaining ones lie completely inside. Unlike a flood fill from a single point,
           this fills all the inside, also when the pixels crossed by the contour split it into separate regions
           (e.g. thin parts of the polygon or a polygon with a hole) or when the starting point is a pixel crossed by the contour.
@@ -713,7 +713,7 @@ def resampleImg(img: SITKImage, spacing: Iterable, interpolation: Literal['linea
     a specified interpolation method. The assumption is that
     the 'low extent' is not changed, i.e. the coordinates of
     the corner of the first voxel are preserved. The size of
-    the interpolated image is calculated to fit all the voxels' centres
+    the interpolated image is calculated to fit all the voxels' centers
     in the original image extent. The voxels of the resampled image
     falling outside the original image extent are filled with the minimum
     value of the input image. The function exploits the
@@ -783,7 +783,7 @@ def resampleImg(img: SITKImage, spacing: Iterable, interpolation: Literal['linea
 
     # calculate new size
     newSize = np.array(ft.getSize(img)) / np.abs(spacingCorr)
-    # assure that the centres of the most external voxels are inside the original image extent
+    # assure that the centers of the most external voxels are inside the original image extent
     newSize = [np.round(newSizeSingle) if np.mod(newSizeSingle, newSizeSingle.astype("int")) != 0.5 else np.floor(newSizeSingle) for newSizeSingle in newSize]
 
     # calculate new origin to preserve the same extent
@@ -792,7 +792,7 @@ def resampleImg(img: SITKImage, spacing: Iterable, interpolation: Literal['linea
     # calculate the default pixel value as min value of the input image
     """comment: In principle, this value is assigned when using NearestNeighborExtrapolator=False, and a value is to be 
     interpolated outside the 'img' extent. Such a case should not happen because it is assured in the line above that
-    the centres of the most external voxels to be interpolated are inside the original image extent. However, the value
+    the centers of the most external voxels to be interpolated are inside the original image extent. However, the value
     of defaultPixelValue is set to the img minimum value, to avoid the situation that the border voxels have strange values.
     In principle, when a CT image is rescaled, the defaultPixelValue will be -1000 (or -1024) and in case of dose interpolation, 
     the defaultPixelValue will be 0 or any other minimum value in the image."""
@@ -1240,11 +1240,11 @@ def _getFORTransformed(img: SITKImage, transform: SITKTransform) -> tuple:
     return sizePX, originRW, spacingRW, directionIdentity
 
 
-def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3], gantryAngle: Numeric, couchAngle: Numeric, defaultPixelValue: Numeric | Literal["auto"] = "auto", interpolation:  Literal["linear", "nearest", "spline"] = "linear", splineOrder: Annotated[int, Field(strict=True, ge=1, le=5)] = 3, displayInfo: bool = False) -> SITKImage:
+def getImgBEV(img: SITKImage, isocenterPosition: Annotated[Sequence[Numeric], 3], gantryAngle: Numeric, couchAngle: Numeric, defaultPixelValue: Numeric | Literal["auto"] = "auto", interpolation:  Literal["linear", "nearest", "spline"] = "linear", splineOrder: Annotated[int, Field(strict=True, ge=1, le=5)] = 3, displayInfo: bool = False) -> SITKImage:
     """Transform an image to Beam's Eye View (BEV).
 
     The function transforms a 3D image defined as a SimpleITK 3D image object to
-    the Beam's Eye View (BEV) based on the given isocentre position,
+    the Beam's Eye View (BEV) based on the given isocenter position,
     gantry angle and couch rotation, using a defined interpolation method.
     The BEV Field of Reference (FOR) means that the Z+ direction is along the field
     (along the beam of relative position [0,0]) and X/Y positions are consistent with
@@ -1254,12 +1254,12 @@ def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3]
     ----------
     img : SimpleITK 3D Image
         Object of a SimpleITK 3D image.
-    isocentrePosition : array_like, (3x1)
-        Position of the isocentre with respect to the `img` FOR.
+    isocenterPosition : array_like, (3x1)
+        Position of the isocenter with respect to the `img` FOR.
     gantryAngle : scalar
-        Rotation of the gantry around the isocentre position in [deg].
+        Rotation of the gantry around the isocenter position in [deg].
     couchAngle : scalar
-        Rotation of the couch around the isocentre position in [deg].
+        Rotation of the couch around the isocenter position in [deg].
     defaultPixelValue : 'auto' or scalar, optional
         The value to fill the voxels with, outside the original `img`.
         If 'auto', then the value will be calculated automatically as the
@@ -1284,22 +1284,22 @@ def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3]
     TypeError
         If `img` is not an instance of a SimpleITK 3D image object.
     ValueError
-        If the dimension of `isocentrePosition` does not match the `img`
+        If the dimension of `isocenterPosition` does not match the `img`
         dimension, or if `defaultPixelValue` is not a scalar or 'auto'.
 
     Notes
     -----
     The basic workflow follows:
 
-        1. translate the image to the isocentre as to have the isocentre at zero position,
-        2. rotate the couch around the isocentre,
-        3. rotate the gantry around the isocentre,
+        1. translate the image to the isocenter as to have the isocenter at zero position,
+        2. rotate the couch around the isocenter,
+        3. rotate the gantry around the isocenter,
         4. rotate and flip the image to get BEV.
 
-    Note that the isocentre of the transformed image is at the zero point.
+    Note that the isocenter of the transformed image is at the zero point.
 
-    Note that the isocentre defined in the delivery sequence of the FRED rtplan is
-    a negative isocentre defined in the DICOM RN plan, the couch rotation defined
+    Note that the isocenter defined in the delivery sequence of the FRED rtplan is
+    a negative isocenter defined in the DICOM RN plan, the couch rotation defined
     in the delivery sequence of the FRED rtplan is a negative couch rotation defined
     in the DICOM RN plan, but the gantry rotation defined in the delivery sequence
     of the FRED rtplan is equal to the gantry rotation of the DICOM RN plan.
@@ -1313,9 +1313,9 @@ def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3]
     # set interpolator
     interpolator = ft._helper.setSITKInterpolator(interpolation=interpolation, splineOrder=splineOrder)
 
-    # check if isocentrePosition dimension matches the img dim.
-    if len(isocentrePosition) != img.GetDimension():
-        raise ValueError(f"Dimension of 'isocentrePosition' {isocentrePosition} does not match 'img' dimension {img.GetDimension()}.")
+    # check if isocenterPosition dimension matches the img dim.
+    if len(isocenterPosition) != img.GetDimension():
+        raise ValueError(f"Dimension of 'isocenterPosition' {isocenterPosition} does not match 'img' dimension {img.GetDimension()}.")
 
     # determine default pixel value
     if isinstance(defaultPixelValue, str) and defaultPixelValue.lower() == "auto":
@@ -1323,9 +1323,9 @@ def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3]
     elif not np.isscalar(defaultPixelValue):
         raise ValueError(f"The parameter 'defaultPixelValue' must be a scalar or 'auto'")
 
-    # define translation to isocentre (to have isocentre at the zero position)
-    translationTransformIsocentre = sitk.TranslationTransform(img.GetDimension())
-    translationTransformIsocentre.SetOffset(isocentrePosition)
+    # define translation to isocenter (to have isocenter at the zero position)
+    translationTransformIsocenter = sitk.TranslationTransform(img.GetDimension())
+    translationTransformIsocenter.SetOffset(isocenterPosition)
 
     # define gantry rotation around the zero position
     eulerTransformGantry = sitk.Euler3DTransform()
@@ -1345,7 +1345,7 @@ def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3]
 
     # define composite transform
     compositTransform = sitk.CompositeTransform(img.GetDimension())
-    compositTransform.AddTransform(translationTransformIsocentre)
+    compositTransform.AddTransform(translationTransformIsocenter)
     compositTransform.AddTransform(eulerTransformCouch)
     compositTransform.AddTransform(eulerTransformGantry)
     compositTransform.AddTransform(compositTransformBEV)
@@ -1368,7 +1368,7 @@ def getImgBEV(img: SITKImage, isocentrePosition: Annotated[Sequence[Numeric], 3]
     imgBEV = ft._helper.copyImgMetaData(img, imgBEV)
 
     if displayInfo:
-        logStr = ["Isocentre position [mm]: ", np.array(isocentrePosition),
+        logStr = ["Isocenter position [mm]: ", np.array(isocenterPosition),
                   "Gantry angle [deg]: {:.1f}".format(gantryAngle),
                   "Couch angle [deg]: {:.1f}".format(couchAngle)]
         _logger.info("\n\t".join(logStr) + "\n\t" + ft.ImgAnalyse.imgInfo._displayImageInfo(imgBEV))
@@ -1688,7 +1688,7 @@ def addGaussMarginToMask(imgMask: SITKImage, gaussSigma: Numeric = 6, fractionAt
     Notes
     -----
     The distance from the binary mask is calculated with the `SimpleITK.SignedDanielssonDistanceMap <https://simpleitk.org/doxygen/latest/html/classitk_1_1simple_1_1SignedDanielssonDistanceMapImageFilter.html>`_ 
-    routine, which calculates the distance from the nearest mask voxel centre and not from the voxel edge.         
+    routine, which calculates the distance from the nearest mask voxel center and not from the voxel edge.         
     """
     import fredtools as ft
     import numpy as np
@@ -1760,7 +1760,7 @@ def addExpMarginToMask(imgMask: SITKImage, exponent: Numeric = 0.25, edgeDist: N
     Notes
     -----
     The distance from the binary mask is calculated with the `SimpleITK.SignedDanielssonDistanceMap <https://simpleitk.org/doxygen/latest/html/classitk_1_1simple_1_1SignedDanielssonDistanceMapImageFilter.html>`_ 
-    routine, which calculates the distance from the nearest mask voxel centre and not from the voxel edge. 
+    routine, which calculates the distance from the nearest mask voxel center and not from the voxel edge. 
     """
     import fredtools as ft
     import numpy as np

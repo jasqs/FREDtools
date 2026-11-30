@@ -208,7 +208,7 @@ def readOPD(fileName: PathLike, depth: Numeric = 0, returnImg=["Integral", "Sum"
         # import image size
         imgSize = np.frombuffer(data, dtype=np.uint16, count=2, offset=imgStartIdx + 2603)
         # import image coordinates
-        imgCornerVoxelsCentres = np.array(
+        imgCornerVoxelsCenters = np.array(
             [
                 np.frombuffer(data, dtype=np.float64, count=2, offset=imgStartIdx + 2617),
                 np.frombuffer(data, dtype=np.float64, count=2, offset=imgStartIdx + 2635),
@@ -216,7 +216,7 @@ def readOPD(fileName: PathLike, depth: Numeric = 0, returnImg=["Integral", "Sum"
         )
 
         # calculate pixel size
-        imgPixelSize = np.diff(imgCornerVoxelsCentres).squeeze() / (imgSize - 1)
+        imgPixelSize = np.diff(imgCornerVoxelsCenters).squeeze() / (imgSize - 1)
 
         # import rescale factor
         imgRescaleFactor = np.frombuffer(data, dtype=np.float64, count=1, offset=imgStartIdx + 61)[0]
@@ -231,7 +231,7 @@ def readOPD(fileName: PathLike, depth: Numeric = 0, returnImg=["Integral", "Sum"
         arr = np.flipud(arr)
         arr = np.expand_dims(arr, 0)
         img = sitk.GetImageFromArray(arr)
-        img.SetOrigin(list(imgCornerVoxelsCentres[:, 0]) + [depth])
+        img.SetOrigin(list(imgCornerVoxelsCenters[:, 0]) + [depth])
         img.SetSpacing(list(imgPixelSize) + [0.1])
         img.SetMetaData("OPDimageType", imgType)
         img.SetMetaData("OPDimageNo", str(imgNo))

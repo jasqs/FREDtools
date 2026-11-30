@@ -426,7 +426,7 @@ class fitResult:
 
         The method calculates the model function with the fitted values of the
         parameters at the positions of the data points, at any other positions
-        or at the voxel centres of a SimpleITK image.
+        or at the voxel centers of a SimpleITK image.
 
         Parameters
         ----------
@@ -438,7 +438,7 @@ class fitResult:
                    a single array for a model of a single position argument, or a tuple of N arrays
                    for a model of N position arguments. The arrays must be of the same shape or
                    of shapes that can be broadcast to a common shape.
-                -  SimpleITK Image: the centres of the voxels of the image, which must be of the dimension
+                -  SimpleITK Image: the centers of the voxels of the image, which must be of the dimension
                    equal to the number of the position arguments of the model.
 
             (def. None)
@@ -483,7 +483,7 @@ class fitResult:
         The method calculates the standard deviation, i.e. the uncertainty, of the fitted
         model, which follows from the uncertainties of the fitted parameters and
         the correlations between them, at the positions of the data points, at any
-        other positions or at the voxel centres of a SimpleITK image. It describes how
+        other positions or at the voxel centers of a SimpleITK image. It describes how
         well the fitted curve or surface itself is known (often shown as a band around
         the fitted curve), not the scatter of the single data points around it.
 
@@ -492,7 +492,7 @@ class fitResult:
         pos : array_like, tuple of array_like, SimpleITK Image or None, optional
             Positions at which the standard deviation is calculated, in the same form as in `eval`:
             None for the positions of the data points, an array or a tuple of arrays for any
-            positions, or a SimpleITK image for the centres of its voxels. (def. None)
+            positions, or a SimpleITK image for the centers of its voxels. (def. None)
 
         Returns
         -------
@@ -697,7 +697,7 @@ class fitResult:
             imgPos = cast(SITKImage, pos)
             if imgPos.GetDimension() != self._model.posNo:
                 raiseLogged(ValueError(f"The image of dimension {imgPos.GetDimension()} was given but the model function has {self._model.posNo} position argument(s)."))
-            return ft.getVoxelCentresGrid(imgPos), imgPos.GetSize()[::-1], imgPos
+            return ft.getVoxelCentersGrid(imgPos), imgPos.GetSize()[::-1], imgPos
 
         posArrs = _getPosArrs(pos, self._model.posNo)
         try:
@@ -749,9 +749,9 @@ def _getData(data: Any, pos: Any, mask: Any, dataRange: Any, dataError: Any) -> 
         if ft._imgTypeChecker.isSITK_vector(img) or ("label" in img.GetPixelIDTypeAsString()):
             raiseLogged(TypeError(f"Only scalar images are supported. The image of type '{img.GetPixelIDTypeAsString()}' was given."))
         if pos is not None:
-            raiseLogged(ValueError("The parameter 'pos' must be None when the data is a SimpleITK image, because the positions are the voxel centres of the image."))
+            raiseLogged(ValueError("The parameter 'pos' must be None when the data is a SimpleITK image, because the positions are the voxel centers of the image."))
         dataArr = sitk.GetArrayFromImage(img).astype(np.float64)
-        posArrs = ft.getVoxelCentresGrid(img)
+        posArrs = ft.getVoxelCentersGrid(img)
         dataGiven: Any = img
         posGiven: Any = None
         errorGiven: Any = dataError
@@ -863,7 +863,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     for the values of the model parameters giving the smallest sum of the squared
     differences between the data and the model. The data can be given as a numpy array
     with the positions of the data points, or as a SimpleITK image, for which the
-    positions are the physical positions of the voxel centres. Data points can be
+    positions are the physical positions of the voxel centers. Data points can be
     excluded from the fit with a mask, with a range of the data values, or by setting
     them to NaN. The parameters can be limited or fixed. The fit result holds the fitted
     values of the parameters with their uncertainties, the statistics of the fit,
@@ -889,7 +889,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
         arrays for a model of N position arguments. Each array must be of the shape
         of `data` or of a shape that can be broadcast to it (see e.g. `numpy.meshgrid`).
         It must be None when `data` is a SimpleITK image: the positions are then the physical
-        positions of the voxel centres (see `getVoxelCentresGrid`), and N is always equal to
+        positions of the voxel centers (see `getVoxelCentersGrid`), and N is always equal to
         the image dimension, e.g. a model function of a 3D image is func(x, y, z, ...). (def. None)
     params : dict, optional
         Dictionary of the parameter names and their start values, given as numbers
@@ -956,7 +956,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
     --------
     fitParam : parameter of a model function.
     fitResult : result of a fit.
-    getVoxelCentresGrid : get physical positions of voxel centres as a grid.
+    getVoxelCentersGrid : get physical positions of voxel centers as a grid.
     scipy.optimize.least_squares : the solver used by the function.
 
     Notes
@@ -1023,7 +1023,7 @@ def fit(func: Callable[..., Any], data: ArrayLike | SITKImage, pos: ArrayLike | 
 
     Examples
     --------
-    Fit a Gaussian to a profile given as arrays of positions and values, with the centre fixed to zero
+    Fit a Gaussian to a profile given as arrays of positions and values, with the center fixed to zero
     and with the sigma limited to positive values.
 
     >>> def gauss(x, amplitude, center, sigma):

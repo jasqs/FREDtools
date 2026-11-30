@@ -16,7 +16,7 @@ def _higherIndexValue(img, point, outsideValue=np.nan):
 
 
 def _countHalfway(img, imgRes, transform=None):
-    """Number of voxels of `imgRes` whose centre lies exactly halfway between two voxels of `img` along any axis."""
+    """Number of voxels of `imgRes` whose center lies exactly halfway between two voxels of `img` along any axis."""
     count = 0
     for index in np.ndindex(*imgRes.GetSize()):
         point = imgRes.TransformIndexToPhysicalPoint([int(i) for i in index])
@@ -91,7 +91,7 @@ class test_mapStructToImg(unittest.TestCase):
             # the mask is one image slice thick, spread over at most two slices by the resampling
             nonZeroSlices = np.unique(np.nonzero(ft.arr(imgROI))[0])
             self.assertLessEqual(len(nonZeroSlices), 2)
-            sliceDepths = np.asarray(ft.getVoxelCentres(self.img)[2])[nonZeroSlices]
+            sliceDepths = np.asarray(ft.getVoxelCenters(self.img)[2])[nonZeroSlices]
             self.assertTrue(np.all(np.abs(sliceDepths - contourDepth) <= self.img.GetSpacing()[2]))
             # the volume is the contour area times one image slice thickness
             self.assertAlmostEqual(ft.getStructVolume(imgROI), contourArea * self.img.GetSpacing()[2] / 1e3, delta=0.05 * contourArea * self.img.GetSpacing()[2] / 1e3)
@@ -162,7 +162,7 @@ class test_mapStructToImg(unittest.TestCase):
             imgROI = ft.mapStructToImg(self.img, RSfileName, "PTV_sphere", displayInfo=True)
             self.assertEqual(imgROI.GetSize(), self.img.GetSize())
             # each contour is a slab of the common step thickness at its own depth, with an empty gap between the first two
-            sliceDepths = np.asarray(ft.getVoxelCentres(self.img)[2])
+            sliceDepths = np.asarray(ft.getVoxelCenters(self.img)[2])
             sliceSums = ft.arr(imgROI).sum(axis=(1, 2))
             nonZeroDepths = sliceDepths[sliceSums > 0]
             self.assertGreater(len(nonZeroDepths), 0)
@@ -232,8 +232,8 @@ class test_getStructureArray(unittest.TestCase):
         np.testing.assert_allclose(arr[3:13, 2:12], 1)
         self.assertEqual(np.count_nonzero(arr), 100)
 
-    def test_getStructureArray_edgesThroughPixelCentres(self):
-        """The pixels crossed by the contour in their centres are occupied by half (by a quarter in the corners)."""
+    def test_getStructureArray_edgesThroughPixelCenters(self):
+        """The pixels crossed by the contour in their centers are occupied by half (by a quarter in the corners)."""
         polygon = sph.box(2, 3, 12, 13)
         arr = ft.ImgManipulate.imgManipulate._getStructureArray(polygon)
         self.assertOccupancy(polygon, arr)
@@ -328,7 +328,7 @@ class test_floatingToBinaryMask(unittest.TestCase):
 class test_cropImgToMask(unittest.TestCase):
 
     def setUp(self):
-        self.img = ft.createImg([100, 100, 100], centred=True, fillRandom=True)
+        self.img = ft.createImg([100, 100, 100], centered=True, fillRandom=True)
         self.radii = [30, 30, 30]
         self.imgMask = ft.createEllipseMask(self.img, [0, 0, 0], self.radii)
         self.imgMask = sitk.Cast(self.imgMask, sitk.sitkFloat32)
@@ -341,7 +341,7 @@ class test_cropImgToMask(unittest.TestCase):
 class test_setValueMask(unittest.TestCase):
 
     def setUp(self):
-        self.img = ft.createImg([100, 100, 100], centred=True, fillRandom=False)
+        self.img = ft.createImg([100, 100, 100], centered=True, fillRandom=False)
         self.img += 100
         self.radii = [30, 30, 30]
         self.imgMask = ft.createEllipseMask(self.img, [0, 0, 0], self.radii)
@@ -398,8 +398,8 @@ class test_resampleImg(unittest.TestCase):
         imgRes = ft.resampleImg(self.img, spacing=[2.5, 1, 3], interpolation="nearest")
         indices = []
         for axis in range(3):
-            centres = imgRes.GetOrigin()[axis] + np.arange(imgRes.GetSize()[axis]) * imgRes.GetSpacing()[axis]
-            continuousIndex = (centres - self.img.GetOrigin()[axis]) / self.img.GetSpacing()[axis]
+            centers = imgRes.GetOrigin()[axis] + np.arange(imgRes.GetSize()[axis]) * imgRes.GetSpacing()[axis]
+            continuousIndex = (centers - self.img.GetOrigin()[axis]) / self.img.GetSpacing()[axis]
             self.assertTrue(np.all(np.abs(continuousIndex - np.floor(continuousIndex) - 0.5) > 1e-6))
             indices.append(np.floor(continuousIndex + 0.5).astype(int))
         arrExpected = sitk.GetArrayFromImage(self.img)[np.ix_(indices[2], indices[1], indices[0])]
@@ -479,7 +479,7 @@ class test_sumVectorImg(unittest.TestCase):
 class test_expandDimsImg(unittest.TestCase):
 
     def setUp(self):
-        self.img = ft.createImg(size=[20, 30], spacing=[0.5, 0.5], centred=True, fillRandom=True)
+        self.img = ft.createImg(size=[20, 30], spacing=[0.5, 0.5], centered=True, fillRandom=True)
 
     def test_expandDimsImg_default(self):
         imgExpanded = ft.expandDimsImg(self.img, displayInfo=True)
@@ -495,7 +495,7 @@ class test_expandDimsImg(unittest.TestCase):
         self.assertEqual(imgExpanded.GetSpacing(), (*self.img.GetSpacing(), 2.0))
 
     def test_expandDimsImg_3D(self):
-        img3D = ft.createImg(size=[10, 10, 10], spacing=[1, 1, 1], centred=True)
+        img3D = ft.createImg(size=[10, 10, 10], spacing=[1, 1, 1], centered=True)
         imgExpanded = ft.expandDimsImg(img3D)
         self.assertEqual(imgExpanded.GetDimension(), 4)
         self.assertEqual(imgExpanded.GetSize(), (10, 10, 10, 1))
@@ -533,10 +533,10 @@ class test_setNaNImg(unittest.TestCase):
 class test_getImgBEV(unittest.TestCase):
 
     @staticmethod
-    def _transformBEV(isocentrePosition, gantryAngle, couchAngle):
+    def _transformBEV(isocenterPosition, gantryAngle, couchAngle):
         """The transform used by getImgBEV (from the BEV to the image space), rebuilt for the expected values."""
         translation = sitk.TranslationTransform(3)
-        translation.SetOffset(isocentrePosition)
+        translation.SetOffset(isocenterPosition)
         gantry = sitk.Euler3DTransform()
         gantry.SetRotation(angleX=0, angleY=0, angleZ=np.deg2rad(gantryAngle))
         couch = sitk.Euler3DTransform()
@@ -556,9 +556,9 @@ class test_getImgBEV(unittest.TestCase):
         they take the voxel with the higher index."""
         img = sitk.GetImageFromArray(np.arange(10, 10 + 4 * 5 * 6, dtype="float32").reshape(6, 5, 4))
         img.SetSpacing((1.0, 3.0, 2.0))
-        isocentrePosition, gantryAngle, couchAngle = [2.0, 6.0, 5.0], 0, 0
-        imgBEV = ft.getImgBEV(img, isocentrePosition=isocentrePosition, gantryAngle=gantryAngle, couchAngle=couchAngle, defaultPixelValue=-1, interpolation="nearest")
-        transform = self._transformBEV(isocentrePosition, gantryAngle, couchAngle)
+        isocenterPosition, gantryAngle, couchAngle = [2.0, 6.0, 5.0], 0, 0
+        imgBEV = ft.getImgBEV(img, isocenterPosition=isocenterPosition, gantryAngle=gantryAngle, couchAngle=couchAngle, defaultPixelValue=-1, interpolation="nearest")
+        transform = self._transformBEV(isocenterPosition, gantryAngle, couchAngle)
         self.assertGreater(_countHalfway(img, imgBEV, transform), 0)
         arrExpected = np.zeros(imgBEV.GetSize()[::-1])
         for index in np.ndindex(*imgBEV.GetSize()):
@@ -567,14 +567,14 @@ class test_getImgBEV(unittest.TestCase):
         np.testing.assert_array_equal(sitk.GetArrayFromImage(imgBEV), arrExpected)
 
     def test_getImgBEV_spline(self):
-        """With equal spacings along the axes, the BEV voxels lie on the image voxel centres, where the spline
+        """With equal spacings along the axes, the BEV voxels lie on the image voxel centers, where the spline
         interpolation passes through the voxel values, i.e. equals the nearest-neighbour result."""
         img = sitk.GetImageFromArray(np.random.default_rng(8).uniform(0, 100, (7, 6, 5)))
         img.SetSpacing((2.0, 2.0, 2.0))
-        imgNearest = ft.getImgBEV(img, isocentrePosition=[4.0, 6.0, 6.0], gantryAngle=90, couchAngle=0, defaultPixelValue=-1, interpolation="nearest")
+        imgNearest = ft.getImgBEV(img, isocenterPosition=[4.0, 6.0, 6.0], gantryAngle=90, couchAngle=0, defaultPixelValue=-1, interpolation="nearest")
         for splineOrder in range(1, 6):
             with self.subTest(splineOrder=splineOrder):
-                imgSpline = ft.getImgBEV(img, isocentrePosition=[4.0, 6.0, 6.0], gantryAngle=90, couchAngle=0, defaultPixelValue=-1, interpolation="spline", splineOrder=splineOrder)
+                imgSpline = ft.getImgBEV(img, isocenterPosition=[4.0, 6.0, 6.0], gantryAngle=90, couchAngle=0, defaultPixelValue=-1, interpolation="spline", splineOrder=splineOrder)
                 np.testing.assert_allclose(sitk.GetArrayFromImage(imgSpline), sitk.GetArrayFromImage(imgNearest), rtol=0, atol=1e-6)
 
 

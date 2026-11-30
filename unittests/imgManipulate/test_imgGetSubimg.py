@@ -272,7 +272,7 @@ class test_nearestHalfway(unittest.TestCase):
 
 class test_splineInterpolation(unittest.TestCase):
     """The spline interpolation is a B-spline interpolation: it passes through the voxel values and between the
-    voxel centres equals the B-spline interpolation of SimpleITK (sitkBSpline1..5)."""
+    voxel centers equals the B-spline interpolation of SimpleITK (sitkBSpline1..5)."""
 
     def setUp(self):
         rng = np.random.default_rng(9)
@@ -294,14 +294,14 @@ class test_splineInterpolation(unittest.TestCase):
                 value = ft.getPoint(img, self.point(img, (3, 3, 3)), interpolation="spline", splineOrder=splineOrder)
                 self.assertAlmostEqual(float(ft.arr(value)), 100, delta=1e-6)
 
-    def test_getProfilePoints_voxelCentres(self):
-        # along x through the voxel centres y=2, z=1 -> the voxel values
+    def test_getProfilePoints_voxelCenters(self):
+        # along x through the voxel centers y=2, z=1 -> the voxel values
         for splineOrder in range(1, 6):
             with self.subTest(splineOrder=splineOrder):
                 _, values = ft.getProfilePoints(self.img, self.point(self.img, (0, 2, 1)), self.point(self.img, (8, 2, 1)), spacing=2, interpolation="spline", splineOrder=splineOrder)
                 np.testing.assert_allclose(values, self.arr[1, 2, :], rtol=0, atol=1e-6)
 
-    def test_getProfilePoints_betweenVoxelCentres(self):
+    def test_getProfilePoints_betweenVoxelCenters(self):
         pointA, pointB = self.point(self.img, (0.4, 2.3, 1.6)), self.point(self.img, (7.7, 3.4, 2.9))
         for splineOrder in range(1, 6):
             with self.subTest(splineOrder=splineOrder):
@@ -403,17 +403,17 @@ class test_getProfilePoints(unittest.TestCase):
             elif not np.all((index >= -0.5) & (index <= size - 0.5)):
                 values.append(np.nan)
             elif interpolation == "linear":
-                # linear between the voxel centres and constant from the outermost voxel centres to the border of the image
+                # linear between the voxel centers and constant from the outermost voxel centers to the border of the image
                 values.append(float(map_coordinates(arr, np.clip(index, 0, size - 1)[::-1, np.newaxis], order=1)[0]))
             else:
                 values.append(img.EvaluateAtContinuousIndex(index.tolist(), sitk.sitkBSpline3))
         return values
 
-    def test_getProfilePoints_rotated_voxelCentres(self):
-        # along the X axis of the image through the voxel centres y=2, z=1 -> the voxel values, for every direction of the image
+    def test_getProfilePoints_rotated_voxelCenters(self):
+        # along the X axis of the image through the voxel centers y=2, z=1 -> the voxel values, for every direction of the image
         for name, direction in self.directions.items():
             if "30" in name:
-                continue  # the positions of the voxel centres of this image are not exact
+                continue  # the positions of the voxel centers of this image are not exact
             img = _halfwayImg(direction)
             pointA, pointB = img.TransformContinuousIndexToPhysicalPoint((0.0, 2.0, 1.0)), img.TransformContinuousIndexToPhysicalPoint((4.0, 2.0, 1.0))
             for interpolation in self.interpolations:
@@ -439,7 +439,7 @@ class test_getProfilePoints(unittest.TestCase):
                     self.assertTrue(0 < np.isnan(valuesAll).sum() < len(valuesAll))
 
     def test_getProfilePoints_rotated_leavingImage(self):
-        # image of 6x10x12 mm along its axes, rotated by 90 degrees about Z and with the centre at [0, 0, 0]: it covers
+        # image of 6x10x12 mm along its axes, rotated by 90 degrees about Z and with the center at [0, 0, 0]: it covers
         # from -5 to 5 mm along the physical X (the image Y axis) and from -3 to 3 mm along the physical Y (the image X axis)
         img = sitk.GetImageFromArray(np.random.default_rng(5).uniform(1, 100, (4, 5, 6)))
         img.SetSpacing((1.0, 2.0, 3.0))
@@ -456,18 +456,18 @@ class test_getProfilePoints(unittest.TestCase):
                 self.assertFalse(np.any(np.isnan(values)))
 
     def test_getProfilePoints_border(self):
-        # a line along Y through the voxel centres x=9, z=14, from the lower to the upper border of an image for which the positions
+        # a line along Y through the voxel centers x=9, z=14, from the lower to the upper border of an image for which the positions
         # of the borders are not exact: no error, and a point at the border gets the value at the border or numpy.nan
         arr = np.random.default_rng(6).uniform(1, 100, (30, 21, 19))
         img = sitk.GetImageFromArray(arr)
         img.SetSpacing((0.8064, 4.7484, 1.63))
         img.SetOrigin((197.0, -54.0, 29.756))
-        pointCentre = img.TransformContinuousIndexToPhysicalPoint((9.0, 10.0, 14.0))
+        pointCenter = img.TransformContinuousIndexToPhysicalPoint((9.0, 10.0, 14.0))
         extentY = ft.getExtent(img)[1]
-        pointA, pointB = (pointCentre[0], extentY[0], pointCentre[2]), (pointCentre[0], extentY[1], pointCentre[2])
+        pointA, pointB = (pointCenter[0], extentY[0], pointCenter[2]), (pointCenter[0], extentY[1], pointCenter[2])
         for interpolation in self.interpolations:
             with self.subTest(interpolation=interpolation):
-                # points every half of a voxel: the lower border, the voxel centre y=0, ..., the voxel centre y=20, the upper border
+                # points every half of a voxel: the lower border, the voxel center y=0, ..., the voxel center y=20, the upper border
                 _, values = ft.getProfilePoints(img, pointA, pointB, spacing=4.7484 / 2, interpolation=interpolation)
                 self.assertFalse(np.any(np.isnan(values[1:42])))
                 np.testing.assert_allclose(values[1:42:2], arr[14, :, 9], rtol=0, atol=1e-6)
@@ -484,7 +484,7 @@ class test_getProfilePoints(unittest.TestCase):
         img, arr = _img4D()
         for interpolation in ("nearest", "linear"):
             with self.subTest(interpolation=interpolation):
-                # along X through the voxel centres y=1, z=2, t=1 -> the voxel values
+                # along X through the voxel centers y=1, z=2, t=1 -> the voxel values
                 pointA, pointB = img.TransformContinuousIndexToPhysicalPoint((0.0, 1.0, 2.0, 1.0)), img.TransformContinuousIndexToPhysicalPoint((4.0, 1.0, 2.0, 1.0))
                 _, values = ft.getProfilePoints(img, pointA, pointB, spacing=2, interpolation=interpolation)
                 np.testing.assert_array_equal(values, arr[1, 2, 1, :])
@@ -492,7 +492,7 @@ class test_getProfilePoints(unittest.TestCase):
                 pointA, pointB = img.TransformContinuousIndexToPhysicalPoint((-2.0, 1.0, 2.0, 1.0)), img.TransformContinuousIndexToPhysicalPoint((6.0, 1.0, 2.0, 1.0))
                 _, values = ft.getProfilePoints(img, pointA, pointB, spacing=2, interpolation=interpolation)
                 np.testing.assert_array_equal(values, [np.nan] * 2 + arr[1, 2, 1, :].tolist() + [np.nan] * 2)
-        # along T through the voxel centre x=3, y=1, z=2, every half of a voxel -> the linear interpolation between the two voxels
+        # along T through the voxel center x=3, y=1, z=2, every half of a voxel -> the linear interpolation between the two voxels
         pointA, pointB = img.TransformContinuousIndexToPhysicalPoint((3.0, 1.0, 2.0, 0.0)), img.TransformContinuousIndexToPhysicalPoint((3.0, 1.0, 2.0, 1.0))
         _, values = ft.getProfilePoints(img, pointA, pointB, spacing=2.5, interpolation="linear")
         np.testing.assert_allclose(values, [arr[0, 2, 1, 3], (arr[0, 2, 1, 3] + arr[1, 2, 1, 3]) / 2, arr[1, 2, 1, 3]], rtol=1e-12)

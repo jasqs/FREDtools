@@ -214,7 +214,7 @@ def getProfile(img: SITKImage, point: PointLike, axis: str = "X", displayInfo: b
     See Also
     --------
         matplotlib.pyplot.plot : displaying profiles.
-        pos : get voxels' centres for axes of size different than one.
+        pos : get voxels' centers for axes of size different than one.
         vec : get a vector with values for the img describing a profile.
 
     Examples
@@ -465,7 +465,7 @@ def getInteg(img: SITKImage, axis: str = "X", displayInfo: bool = False) -> SITK
     See Also
     --------
         matplotlib.pyplot.plot : displaying profiles.
-        pos : get voxels' centres for axes of size different than one.
+        pos : get voxels' centers for axes of size different than one.
         vec : get a vector with values for the img describing a profile.
 
     Examples
@@ -708,7 +708,7 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
         The following options are available:
 
             -  'start': positions calculated starting from `pointA`.
-            -  'center': positions calculated with respect to the line centre.
+            -  'center': positions calculated with respect to the line center.
             -  'image': positions calculated with respect to the image 0 point.
             -  array_like: positions calculated with respect to the given point.
 
@@ -815,7 +815,7 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
             # positions calculated starting from pointA
             positions: NDArray = np.linalg.norm(np.array(points) - pointA, axis=1)
         case "center":
-            # positions calculated with respect to the line centre
+            # positions calculated with respect to the line center
             lineDir = (pointB - pointA) / lineLength
             centerPoint = (pointA + pointB) / 2
             positions: NDArray = np.array([np.linalg.norm(np.array(point) - centerPoint) * np.sign(np.dot(np.array(point) - centerPoint, lineDir)) for point in points])
@@ -833,8 +833,8 @@ def getProfilePoints(img: SITKImage, pointA: PointLike, pointB: PointLike, spaci
 
     if displayInfo:
         strLog = [f"Profile with spacing {spacing} calculated between points:",
-                  f"Point A: {ft.ImgAnalyse.imgInfo._generateSpatialCentresString(tuple(pointA))}",
-                  f"Point B: {ft.ImgAnalyse.imgInfo._generateSpatialCentresString(tuple(pointB))}",
+                  f"Point A: {ft.ImgAnalyse.imgInfo._generateSpatialCentersString(tuple(pointA))}",
+                  f"Point B: {ft.ImgAnalyse.imgInfo._generateSpatialCentersString(tuple(pointB))}",
                   f"Total profile length: {lineLength} mm",
                   f"Profile points: {len(points)}",
                   f"Profile points inside image: {np.sum(pointsInsideFlag)}"]

@@ -34,7 +34,7 @@ class test_modelGauss1D(unittest.TestCase):
         self.assertTrue(np.array_equal(ft.modelGauss1D(x, 7, 1.5, 2.5, 0.3), 7 * np.exp(-(x - 1.5)**2 / (2 * 2.5**2)) + 0.3))
         # the offset is zero by default
         self.assertTrue(np.array_equal(ft.modelGauss1D(x, 7, 1.5, 2.5), _gauss1D(x, 7, 1.5, 2.5)))
-        # the maximum at the centre, half of the amplitude at half of the FWHM from the centre
+        # the maximum at the center, half of the amplitude at half of the FWHM from the center
         self.assertEqual(ft.modelGauss1D(1.5, 7, 1.5, 2.5, 0.3), 7.3)
         self.assertAlmostEqual(ft.modelGauss1D(1.5 + 2.5 * np.sqrt(2 * np.log(2)), 7, 1.5, 2.5, 0.3), 3.5 + 0.3, places=12)
         self.assertAlmostEqual(ft.modelGauss1D(1000, 7, 1.5, 2.5, 0.3), 0.3, places=12)
@@ -447,7 +447,7 @@ class test_guessGauss2D(unittest.TestCase):
 
     def test_guessGauss2D_arrays(self):
         arr = sitk.GetArrayFromImage(self.imgSpot)
-        X, Y = ft.getVoxelCentresGrid(self.imgSpot)
+        X, Y = ft.getVoxelCentersGrid(self.imgSpot)
         paramsExpected = ft.guessGauss2D(self.imgSpot)
         for posName, pos in {"full": (X, Y), "broadcast": (X[:1, :], Y[:, :1])}.items():
             with self.subTest(pos=posName):
@@ -516,7 +516,7 @@ class test_guessGauss2D(unittest.TestCase):
 
     def test_guessGauss2D_invalid(self):
         arr = sitk.GetArrayFromImage(self.imgSpot)
-        X, Y = ft.getVoxelCentresGrid(self.imgSpot)
+        X, Y = ft.getVoxelCentersGrid(self.imgSpot)
         with self.assertRaises(ValueError):
             ft.guessGauss2D(arr)  # no positions
         with self.assertRaises(ValueError):

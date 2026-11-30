@@ -106,9 +106,9 @@ def getSize(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...]:
 
 
 def getImageCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...]:
-    """Get the centre of an image.
+    """Get the center of an image.
 
-    The function calculates the centre of an image defined as a SimpleITK image object
+    The function calculates the center of an image defined as a SimpleITK image object
     in each direction. It is assumed that the coordinate system is in [mm].
 
     Parameters
@@ -121,7 +121,7 @@ def getImageCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ..
     Returns
     -------
     tuple
-        A Tuple of image centre coordinates in form (xCenter,yCenter,...)
+        A Tuple of image center coordinates in form (xCenter,yCenter,...)
 
     Raises
     ------
@@ -130,7 +130,7 @@ def getImageCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ..
 
     See Also
     --------
-    getMassCenter : get the centre of mass of an image.
+    getMassCenter : get the center of mass of an image.
     getMaxPosition : get the position of an image maximum.
     getMinPosition : get the position of an image minimum.
     """
@@ -140,20 +140,20 @@ def getImageCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ..
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
     if not _isDirectionIdentity(img):
-        _logger.debug("The image direction array is not identity. The image centre may be incorrect.")
+        _logger.debug("The image direction array is not identity. The image center may be incorrect.")
 
     imgCenter = tuple(np.mean(np.array(getExtent(img)), 1).tolist())
 
     if displayInfo:
-        _logger.info("Image centre:\n" + ft.ImgAnalyse.imgInfo._generatePositionString(imgCenter, "centre"))
+        _logger.info("Image center:\n" + ft.ImgAnalyse.imgInfo._generatePositionString(imgCenter, "center"))
 
     return imgCenter
 
 
 def getMassCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...]:
-    """Get the centre of mass of an image.
+    """Get the center of mass of an image.
 
-    The function calculates the centre of mass of an image defined as
+    The function calculates the center of mass of an image defined as
     a SimpleITK image object in each direction. It is assumed that
     the coordinate system is in [mm]. Any NaN values are replaced with zeros.
 
@@ -167,7 +167,7 @@ def getMassCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...
     Returns
     -------
     tuple
-        A tuple of image centre of mass coordinates in form (xMassCenter,yMassCenter,...)
+        A tuple of image center of mass coordinates in form (xMassCenter,yMassCenter,...)
 
     Raises
     ------
@@ -176,7 +176,7 @@ def getMassCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...
 
     See Also
     --------
-    getImageCenter : get the centre of an image.
+    getImageCenter : get the center of an image.
     getMaxPosition : get the position of an image maximum.
     getMinPosition : get the position of an image minimum.
     """
@@ -188,7 +188,7 @@ def getMassCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
     if ft._imgTypeChecker.isSITK_vector(img, raiseError=False):
-        _logger.debug("The image is a vector image. Calculating the mass centre for the sum of components.")
+        _logger.debug("The image is a vector image. Calculating the mass center for the sum of components.")
         img = ft.sumVectorImg(img)
 
     # check if there are nan values in the image and replace them with zeros
@@ -198,7 +198,7 @@ def getMassCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...
 
     # check if the image is filled with zeros only
     if np.all(sitk.GetArrayViewFromImage(img) == 0):
-        _logger.debug("Total mass of the image is zero (image filled with zeros). Returning image centre as the mass centre.")
+        _logger.debug("Total mass of the image is zero (image filled with zeros). Returning image center as the mass center.")
         massCenter = getImageCenter(img)
     else:
         imgITK = ft.SITK2ITK(img)
@@ -207,7 +207,7 @@ def getMassCenter(img: SITKImage, displayInfo: bool = False) -> tuple[float, ...
         massCenter = tuple(moments.GetCenterOfGravity())
 
     if displayInfo:
-        _logger.info("Image mass centre:\n" + ft.ImgAnalyse.imgInfo._generatePositionString(massCenter, "mass centre"))
+        _logger.info("Image mass center:\n" + ft.ImgAnalyse.imgInfo._generatePositionString(massCenter, "mass center"))
 
     return massCenter
 
@@ -238,8 +238,8 @@ def getMaxPosition(img: SITKImage, displayInfo: bool = False) -> tuple[float, ..
 
     See Also
     --------
-    getImageCenter : get the centre of an image.
-    getMassCenter : get the centre of mass of an image.
+    getImageCenter : get the center of an image.
+    getMassCenter : get the center of mass of an image.
     getMinPosition : get the position of an image minimum.
     """
     import fredtools as ft
@@ -291,8 +291,8 @@ def getMinPosition(img: SITKImage, displayInfo: bool = False) -> tuple[float, ..
 
     See Also
     --------
-    getImageCenter : get the centre of an image.
-    getMassCenter : get the centre of mass of an image.
+    getImageCenter : get the center of an image.
+    getMassCenter : get the center of mass of an image.
     getMaxPosition : get the position of an image maximum.
     """
     import fredtools as ft
@@ -318,10 +318,10 @@ def getMinPosition(img: SITKImage, displayInfo: bool = False) -> tuple[float, ..
     return minPosition
 
 
-def getVoxelCentres(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[float, ...], ...]:
-    """Get voxel centres.
+def getVoxelCenters(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[float, ...], ...]:
+    """Get voxel centers.
 
-    The function gets voxels' centres in each direction of an image
+    The function gets voxels' centers in each direction of an image
     defined as a SimpleITK image object. It is assumed that the coordinate
     system is in [mm].
 
@@ -335,7 +335,7 @@ def getVoxelCentres(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[fl
     Returns
     -------
     tuple
-        A tuple of tuples with voxels' centres in each
+        A tuple of tuples with voxels' centers in each
         direction in form ([x0,x1,...],[y0,y1,...],...)
 
     Raises
@@ -352,21 +352,21 @@ def getVoxelCentres(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[fl
 
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
-    voxelCentres = []
+    voxelCenters = []
     for axis, axisSize in enumerate(img.GetSize()):
         voxelIndices = np.zeros([axisSize, img.GetDimension()], dtype=np.int32)
         voxelIndices[:, axis] = np.arange(axisSize, dtype=np.int32)
-        voxelCentresAxis = np.array(ft.transformIndexToPhysicalPoint(img, voxelIndices))
-        voxelCentres.append(tuple(voxelCentresAxis[:, axis].tolist()))
+        voxelCentersAxis = np.array(ft.transformIndexToPhysicalPoint(img, voxelIndices))
+        voxelCenters.append(tuple(voxelCentersAxis[:, axis].tolist()))
 
     if displayInfo:
         axesNames = ["x", "y", "z", "t"]
         strLog = []
-        for vox, axisName in zip(voxelCentres, axesNames):
-            strLog.append(f"{axisName}-spatial voxel centres [mm] = " + ft.ImgAnalyse.imgInfo._generateSpatialCentresString(vox))
-        _logger.info("Image voxel centres:\n\t" + "\n\t".join(strLog))
+        for vox, axisName in zip(voxelCenters, axesNames):
+            strLog.append(f"{axisName}-spatial voxel centers [mm] = " + ft.ImgAnalyse.imgInfo._generateSpatialCentersString(vox))
+        _logger.info("Image voxel centers:\n\t" + "\n\t".join(strLog))
 
-    return tuple(voxelCentres)
+    return tuple(voxelCenters)
 
 
 def getVoxelEdges(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[float, ...], ...]:
@@ -396,7 +396,7 @@ def getVoxelEdges(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[floa
 
     See Also
     --------
-    getVoxelCentres : get voxel centres.
+    getVoxelCenters : get voxel centers.
     """
     import fredtools as ft
     import numpy as np
@@ -414,7 +414,7 @@ def getVoxelEdges(img: SITKImage, displayInfo: bool = False) -> tuple[tuple[floa
         axesNames = ["x", "y", "z", "t"]
         strLog = []
         for vox, axisName in zip(voxelEdges, axesNames):
-            strLog.append(f"{axisName}-spatial voxel edges [mm] = " + ft.ImgAnalyse.imgInfo._generateSpatialCentresString(vox))
+            strLog.append(f"{axisName}-spatial voxel edges [mm] = " + ft.ImgAnalyse.imgInfo._generateSpatialCentersString(vox))
         _logger.info("Image voxel edges:\n" + "\n\t".join(strLog))
 
     return tuple(voxelEdges)
@@ -453,8 +453,8 @@ def getVoxelPhysicalPoints(img: SITKImage, insideMask: bool = False, displayInfo
 
     See Also
     --------
-    getVoxelCentres : get voxel centres.
-    createImgFromFunction : create an image from a function of the voxel centres.
+    getVoxelCenters : get voxel centers.
+    createImgFromFunction : create an image from a function of the voxel centers.
 
     """
     import fredtools as ft
@@ -490,10 +490,10 @@ def getVoxelPhysicalPoints(img: SITKImage, insideMask: bool = False, displayInfo
     return voxelsPos
 
 
-def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDArray, ...]:
-    """Get physical positions of voxel centres as a grid.
+def getVoxelCentersGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDArray, ...]:
+    """Get physical positions of voxel centers as a grid.
 
-    The function gets the physical positions of the centres of all voxels
+    The function gets the physical positions of the centers of all voxels
     of an image defined as a SimpleITK image object, as one array for each
     physical coordinate (x, y, z, ...). Each array has the numpy shape of the
     image, so that it can be used directly together with the array of the image
@@ -516,7 +516,7 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
         in form (X, Y, Z, ...), i.e. the first array holds the x coordinates. Each
         array has the numpy shape of the image, which is the reversed size of
         the image, e.g. (nz, ny, nx) for a 3D image. The element [k, j, i] of each
-        array is the coordinate of the centre of the voxel with the index (i, j, k).
+        array is the coordinate of the center of the voxel with the index (i, j, k).
         The arrays are read-only.
 
     Raises
@@ -526,9 +526,9 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
 
     See Also
     --------
-    getVoxelCentres : get voxel centres in each direction.
+    getVoxelCenters : get voxel centers in each direction.
     getVoxelPhysicalPoints : get physical positions of voxels as a list of points.
-    createImgFromFunction : create an image from a function of the voxel centres.
+    createImgFromFunction : create an image from a function of the voxel centers.
     arr : get the array of the image values without the axes of a single voxel.
 
     Notes
@@ -555,7 +555,7 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
     at 10 mm, and with 3 voxels of 5 mm in Y direction, starting at 100 mm. The numpy shape
     of the image is (3, 4).
 
-    >>> X, Y = fredtools.getVoxelCentresGrid(img)
+    >>> X, Y = fredtools.getVoxelCentersGrid(img)
     >>> X
     array([[10., 12., 14., 16.],
            [10., 12., 14., 16.],
@@ -580,33 +580,33 @@ def getVoxelCentresGrid(img: SITKImage, displayInfo: bool = False) -> tuple[NDAr
 
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
-    # calculate the voxel centre positions in the same way as ITK, i.e. for each axis i:
+    # calculate the voxel center positions in the same way as ITK, i.e. for each axis i:
     # point[i] = origin[i] + sum_j direction[i, j] * spacing[j] * index[j], summed in the same order,
     # so that the positions are the same as from the SimpleITK TransformIndexToPhysicalPoint function
     dim = img.GetDimension()
     shape = img.GetSize()[::-1]
     indexToPhysicalPoint = np.array(img.GetDirection()).reshape(dim, dim) * np.array(img.GetSpacing())
     voxelIndices = np.indices(shape, dtype=np.float64, sparse=True)[::-1]  # voxelIndices[0] is the X index
-    voxelCentres = []
+    voxelCenters = []
     for axis in range(dim):
-        voxelCentresAxis = np.float64(img.GetOrigin()[axis])
+        voxelCentersAxis = np.float64(img.GetOrigin()[axis])
         for indexAxis in range(dim):
             # a term which is exactly zero does not change the positions and is skipped, so that the array
             # stays small (a single row of values) for the images which are not rotated
             if indexToPhysicalPoint[axis, indexAxis] == 0:
                 continue
-            voxelCentresAxis = voxelCentresAxis + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
+            voxelCentersAxis = voxelCentersAxis + indexToPhysicalPoint[axis, indexAxis] * voxelIndices[indexAxis]
         # read-only view of the image shape
-        voxelCentres.append(np.broadcast_to(voxelCentresAxis, shape))
+        voxelCenters.append(np.broadcast_to(voxelCentersAxis, shape))
 
     if displayInfo:
         axesNames = ["x", "y", "z", "t"]
         strLog = [f"shape of each array = {tuple(shape)}"]
-        for voxelCentresAxis, axisName in zip(voxelCentres, axesNames):
-            strLog.append(f"{axisName}-spatial voxel centres [mm] = from {voxelCentresAxis.min():f} to {voxelCentresAxis.max():f}")
-        _logger.info("Image voxel centres grid:\n\t" + "\n\t".join(strLog))
+        for voxelCentersAxis, axisName in zip(voxelCenters, axesNames):
+            strLog.append(f"{axisName}-spatial voxel centers [mm] = from {voxelCentersAxis.min():f} to {voxelCentersAxis.max():f}")
+        _logger.info("Image voxel centers grid:\n\t" + "\n\t".join(strLog))
 
-    return tuple(voxelCentres)
+    return tuple(voxelCenters)
 
 
 def _getAxesVectorNotUnity(img: SITKImage) -> tuple[int, ...]:
@@ -804,9 +804,9 @@ def getExtMpl(img: SITKImage) -> tuple[float, float, float, float]:
 
 
 def pos(img: SITKImage) -> Union[tuple[float, ...], tuple[tuple[float, ...], ...]]:
-    """Get voxels' centres for axes of the size different than one.
+    """Get voxels' centers for axes of the size different than one.
 
-    The function calculates the voxels' centres of an image defined
+    The function calculates the voxels' centers of an image defined
     as a SimpleITK image object in each direction, only for those axes for
     which the size is more than one. The function is useful for plotting profiles.
 
@@ -818,7 +818,7 @@ def pos(img: SITKImage) -> Union[tuple[float, ...], tuple[tuple[float, ...], ...
     Returns
     -------
     tuple or list of tuples
-        A tuple with voxels' centres for the image describing a profile
+        A tuple with voxels' centers for the image describing a profile
         (the size in only one direction is greater than one) or list of tuples
         for all directions for which the size is greater than one.
 
@@ -829,13 +829,13 @@ def pos(img: SITKImage) -> Union[tuple[float, ...], tuple[tuple[float, ...], ...
 
     See Also
     --------
-        getVoxelCentres : get voxels' centres of the image in each direction.
+        getVoxelCenters : get voxels' centers of the image in each direction.
         vec : get a vector with values for the image describing a profile.
 
     Examples
     --------
     Let's assume that the `img` is a 3D image describing a profile, so is of size [1,200,1].
-    It is possible to get the voxels' centres only in the Y direction:
+    It is possible to get the voxels' centers only in the Y direction:
 
     >>> fredtools.pos(img)
     (-174.658203125,
@@ -853,7 +853,7 @@ def pos(img: SITKImage) -> Union[tuple[float, ...], tuple[tuple[float, ...], ...
 
     ft._imgTypeChecker.isSITK(img, raiseError=True)
 
-    pos = ft.getVoxelCentres(img)
+    pos = ft.getVoxelCenters(img)
     pos = tuple([pos[i] for i in range(img.GetDimension()) if not img.GetSize()[i] == 1])
 
     if len(pos) == 1:
@@ -885,7 +885,7 @@ def arr(img: SITKImage) -> NDArray:
 
     See Also
     --------
-        pos : get voxels' centres for axes of size different than one.
+        pos : get voxels' centers for axes of size different than one.
         getExtMpl : Get the extent of a slice in a format consistent with imshow of matplotlib module.
         vec : get a vector with values for the image describing a profile.
 
@@ -930,7 +930,7 @@ def vec(img: SITKImage) -> NDArray:
 
     See Also
     --------
-        pos : get voxels' centres for axes of the size different than one.
+        pos : get voxels' centers for axes of the size different than one.
         arr : Get squeezed array from image.
 
     Examples
