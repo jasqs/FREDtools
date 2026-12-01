@@ -33,6 +33,7 @@ from .ImgIO.inm_io import (getInmFREDBaseImg, getInmFREDSparse, getInmFREDInfo)
 from .ImgIO.mhd_io import (writeMHD, readMHD, convertMHDtoSingleFile, convertMHDtoDoubleFiles)
 from .ImgIO.nrrd_io import (writeNRRD, readNRRD)
 from .ImgIO.OmniPro_io import (readOPG, readOPD)
+from .ImgIO.tiff_io import (readTIFF)
 
 
 from . import ImgManipulate

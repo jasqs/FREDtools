@@ -25,6 +25,7 @@ dependencies = [
     "scipy",
     "pandas",
     "matplotlib",
+    "pillow",
     "SimpleITK>=2.2",
     "itk",
     "pydicom",
