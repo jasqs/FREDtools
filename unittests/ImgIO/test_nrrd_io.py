@@ -331,7 +331,7 @@ class test_readNRRD(_testNRRD):
         self._assertError(FileNotFoundError, [self.filePath, filePath], f"The file '{filePath}' does not exist.")
 
     def test_readNRRD_not_NRRD_file(self):
-        filePathMHD = Path.joinpath(self.testDir, "test.mhd")
+        filePathMHD = Path.joinpath(self.testDir, "test.mha")
         ft.writeMHD(self.img, filePathMHD)
         filePathEmpty = Path.joinpath(self.testDir, "empty.nrrd")
         filePathEmpty.write_bytes(b"")
@@ -347,11 +347,11 @@ class test_readNRRD(_testNRRD):
     def test_isNRRD(self):
         ft.writeNRRD(self.img, self.filePath)
         ft.writeNRRD(self.img, self.filePathHeader)
-        ft.writeMHD(self.img, Path.joinpath(self.testDir, "test.mhd"))
+        ft.writeMHD(self.img, Path.joinpath(self.testDir, "test.mha"))
         self.assertTrue(ft.ImgIO.nrrd_io._isNRRD(self.filePath))
         self.assertTrue(ft.ImgIO.nrrd_io._isNRRD(self.filePathHeader))
         self.assertTrue(ft.ImgIO.nrrd_io._isNRRD(str(self.filePath), raiseError=True))
-        for fileName in ("test.mhd", "test.raw", "missing.nrrd", ""):
+        for fileName in ("test.mha", "test.raw", "missing.nrrd", ""):
             with self.subTest(fileName=fileName):
                 self.assertFalse(ft.ImgIO.nrrd_io._isNRRD(Path.joinpath(self.testDir, fileName)))
 
