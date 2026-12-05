@@ -7,22 +7,27 @@ _logger = getLogger(__name__)
 def findSpots(img: SITKImage, DCO: Annotated[Numeric, Field(strict=True, ge=0, le=1)] = 0.1, margin: NonNegativeFloat | Iterable[NonNegativeFloat] = 3, displayInfo: bool = False) -> SITKImage:
     """Find spots in 2D SITK image.
 
-    The function identifies spots in a 2D SimpleITK image by applying a dose cut-off (DCO) to define the spot
-    region, followed by morphological operations to refine the regions. The identified spots are then
-    labelled and returned as a labelled image. In detail, the image is first smoothed with a median filter
-    of a fixed 5x5 voxel kernel and binarised at `DCO` times the image maximum. The binary regions are dilated
-    by `margin` (converted from mm to voxels), labelled as fully connected components with holes filled,
-    and components smaller than 20 voxels are dropped. The remaining labels are sorted by size (the largest
-    component gets label 1), and finally each label region is replaced by its axis-aligned bounding box,
-    so each spot is described by a rectangular label region. If the image has no positive values (its maximum
-    is not positive), no spots can be identified: a warning is logged and an empty label image is returned.
+    The function finds the spots in a 2D SimpleITK image and returns a label image, in which each spot
+    is a rectangular label region. The function does not filter the image. It does these steps:
+
+    1. The image is binarised. A voxel is in a region when its value is not below the threshold.
+       The threshold is `DCO` times the maximum of `img`.
+    2. The voxels that touch each other, also by a corner, make one region. The regions smaller
+       than 20 voxels are removed.
+    3. The regions are dilated by `margin`, which is converted from mm to voxels, and the holes
+       in the regions are filled. The regions that touch each other after the dilation make one region.
+    4. The regions are labelled and sorted by size. The largest region gets label 1.
+    5. Each region is replaced by its bounding box, which is a rectangle along the axes of the image.
+
+    If the maximum of the image is not positive, no spots can be found. Then a warning is logged
+    and an empty label image is returned.
 
     Parameters
     ----------
     img : SITKImage
         2D SITK image.
     DCO : Numeric, optional
-        Dose cut-off to define spot region. (def. 0.1)
+        Dose cut-off to define spot region, as a fraction of the maximum of `img`. (def. 0.1)
     margin : Numeric | Iterable[Numeric], optional
         Non-negative margin around spot region in mm, given as a single value for all
         directions or as an iterable with one value per image dimension. (def. 3)
@@ -43,6 +48,43 @@ def findSpots(img: SITKImage, DCO: Annotated[Numeric, Field(strict=True, ge=0, l
     ValueError
         If `DCO` is not a positive scalar between 0 and 1.
         If any value of `margin` is negative.
+
+    See Also
+    --------
+    fitSpotImg : fit a 2D gaussian-like function to a spot image.
+    cropImgToMask : crop image to mask boundary.
+
+    Notes
+    -----
+    The function does not filter the image. The threshold is calculated from the maximum of the image
+    that is given, and it is applied to the same image. Thus one voxel with a very high value increases
+    the threshold for all the spots. Filter a noisy image (e.g. a scan of a film) before the search
+    and give the filtered copy to the function. The label image has the frame of reference of the image
+    that is given. Thus the labels can be used with the image that was not filtered.
+
+    The rule of 20 voxels is applied to the regions before the dilation by `margin`. A spot is found
+    only when it has at least 20 connected voxels with values not below the threshold. One voxel or
+    a small group of voxels with high values does not become a spot.
+
+    The label image is of the '8-bit unsigned integer' type, which holds the labels from 1 to 255.
+    Thus the function can label 255 spots at most. If the image has more spots, the labels are not
+    correct: some spots get no label and other spots share one label. No error or warning is given.
+
+    Examples
+    --------
+    Find the spots in a noisy image, e.g. a scan of a film. Filter a copy of the image with a median
+    filter and find the spots in the copy. Here the radius of the filter is 1 mm. The filter takes
+    the radius in voxels, and its window has 2*radius+1 voxels in each direction.
+
+    >>> radius = [round(1.0 / spacing) for spacing in img.GetSpacing()]
+    >>> imgSearch = SimpleITK.Median(img, radius)
+    >>> imgLabel = fredtools.findSpots(imgSearch, DCO=0.1, margin=5)
+
+    Use the labels with the image that was not filtered. Crop this image to the largest spot
+    and fit the spot.
+
+    >>> imgSpot = fredtools.cropImgToMask(img, imgLabel == 1)
+    >>> result = fredtools.fitSpotImg(imgSpot, cutLevel=0.1)
     """
     import fredtools as ft
     import SimpleITK as sitk
@@ -72,21 +114,29 @@ def findSpots(img: SITKImage, DCO: Annotated[Numeric, Field(strict=True, ge=0, l
         imgLabel.CopyInformation(img)
         numberOfSpots = 0
     else:
-        imgROI = sitk.BinaryThreshold(sitk.Median(img, [5, 5]), lowerThreshold=maxValue * DCO, upperThreshold=maxValue * 1.1)
+        # the regions are fully connected, i.e. the voxels that touch each other also by a corner make one region
+        connectedComponent = sitk.ConnectedComponentImageFilter()
+        connectedComponent.SetFullyConnected(True)
+
+        # threshold the image as it is (no filtering) at DCO times its maximum
+        imgROI = sitk.BinaryThreshold(img, lowerThreshold=maxValue * DCO, upperThreshold=maxValue)
+        # remove the regions smaller than 20 voxels before the dilation, so that single voxels with high values do not become spots
+        imgROI = sitk.RelabelComponent(connectedComponent.Execute(imgROI), minimumObjectSize=20) > 0
+        # dilate the regions by the margin
         marginVoxels = np.round(np.array(marginValues) / np.array(img.GetSpacing())).astype(int).tolist()
         imgROI = sitk.BinaryDilate(imgROI, marginVoxels)
-
-        imgLabel = sitk.BinaryImageToLabelMap(imgROI, fullyConnected=True)
+        # fill the holes of all the regions (a hole is the background connected by the voxel faces, because the regions are fully connected)
+        imgROI = sitk.BinaryFillhole(imgROI, fullyConnected=False)
+        # label the regions sorted by size (the largest region gets label 1)
+        imgLabel = sitk.RelabelComponent(connectedComponent.Execute(imgROI), sortByObjectSize=True)
         imgLabel = sitk.Cast(imgLabel, sitk.sitkUInt8)
-        imgLabel = sitk.BinaryFillhole(imgLabel, fullyConnected=True)
-        imgLabel = sitk.RelabelComponent(imgLabel, minimumObjectSize=20, sortByObjectSize=True)
 
-        # label irregular mask to box mask
+        # label irregular mask to box mask (the bounding box is given as the first index and the size in each direction)
         labelShapeStatistics = sitk.LabelShapeStatisticsImageFilter()
         labelShapeStatistics.Execute(imgLabel)
         for label in labelShapeStatistics.GetLabels():
             boundingBox = labelShapeStatistics.GetBoundingBox(label)
-            imgLabel[boundingBox[0]:(boundingBox[0]+boundingBox[2]+1), boundingBox[1]:(boundingBox[1]+boundingBox[3]+1)] = label
+            imgLabel[boundingBox[0]:(boundingBox[0]+boundingBox[2]), boundingBox[1]:(boundingBox[1]+boundingBox[3])] = label
         numberOfSpots = labelShapeStatistics.GetNumberOfLabels()
 
     if displayInfo:

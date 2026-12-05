@@ -6,28 +6,16 @@ import fredtools as ft
 
 def _createSpotImg(amplitude=10.0, center=(2.0, -3.0), sigma=(3.0, 5.0), rotation=0.0, noise=0.0):
     """Create a 2D image (101x81 voxels of 0.5 mm) of a rotated anisotropic Gaussian spot, optionally with Gaussian noise."""
-    img = ft.createImg([101, 81], spacing=[0.5, 0.5], origin=[-25.0, -20.0])
-    X, Y = np.meshgrid(*ft.getVoxelCenters(img), indexing="ij")
-    rotationRad = np.deg2rad(rotation)
-    u = (X - center[0]) * np.cos(rotationRad) + (Y - center[1]) * np.sin(rotationRad)
-    v = (X - center[0]) * np.sin(rotationRad) - (Y - center[1]) * np.cos(rotationRad)
-    arr = amplitude * np.exp(-u**2 / (2 * sigma[0]**2) - v**2 / (2 * sigma[1]**2))
-    if noise:
-        arr += np.random.default_rng(0).normal(0, noise, arr.shape)
-    imgSpot = sitk.GetImageFromArray(arr.T)
-    imgSpot.CopyInformation(img)
-    return imgSpot
+    img = ft.createImg([101, 81], spacing=[0.5, 0.5], origin=[-25.0, -20.0], dtype="float64")
+    arrNoise = np.random.default_rng(0).normal(0, noise, img.GetSize()).T if noise else 0.0
+    return ft.createImgFromFunction(img, lambda x, y: ft.modelGauss2D(x, y, amplitude, center[0], center[1], sigma[0], sigma[1], rotation) + arrNoise)
 
 
 def _createSpotsImg(spots):
     """Create a 2D image (200x160 voxels of 0.5 mm) with isotropic Gaussian spots given as a list of (x, y, amplitude, sigma)."""
-    img = ft.createImg([200, 160], spacing=[0.5, 0.5], origin=[-50.0, -40.0])
-    X, Y = np.meshgrid(*ft.getVoxelCenters(img), indexing="ij")
-    arr = np.zeros_like(X)
+    imgSpots = ft.createImg([200, 160], spacing=[0.5, 0.5], origin=[-50.0, -40.0], dtype="float64")
     for x, y, amplitude, sigma in spots:
-        arr += amplitude * np.exp(-((X - x)**2 + (Y - y)**2) / (2 * sigma**2))
-    imgSpots = sitk.GetImageFromArray(arr.T)
-    imgSpots.CopyInformation(img)
+        imgSpots += sitk.GaussianSource(sitk.sitkFloat64, imgSpots.GetSize(), sigma=[sigma, sigma], mean=[x, y], scale=amplitude, origin=imgSpots.GetOrigin(), spacing=imgSpots.GetSpacing())
     return imgSpots
 
 
@@ -72,6 +60,17 @@ class test_findSpots(unittest.TestCase):
                 boundingBoxArea = np.prod(labelIdx.max(axis=0) - labelIdx.min(axis=0) + 1)
                 self.assertEqual(size, boundingBoxArea)
 
+    def test_findSpots_bounding_box_symmetric(self):
+        # the region of the spot reaches 17 voxels from its center along the axes, and the margin of 3 mm adds 6 voxels
+        for margin, halfSize in [(0, 17), (3, 23)]:
+            with self.subTest(margin=margin):
+                imgLabel = ft.findSpots(self.imgSingleSpot, DCO=0.1, margin=margin)
+                labelIdx = np.argwhere(sitk.GetArrayFromImage(imgLabel).T == 1)
+                centerIdx = np.array(imgLabel.TransformPhysicalPointToIndex([0.0, 0.0]))
+                np.testing.assert_array_equal(centerIdx - labelIdx.min(axis=0), labelIdx.max(axis=0) - centerIdx)
+                np.testing.assert_array_equal((labelIdx.max(axis=0) - labelIdx.min(axis=0) + 1) % 2, [1, 1])
+                np.testing.assert_array_equal(centerIdx - labelIdx.min(axis=0), [halfSize, halfSize])
+
     def test_findSpots_covers_spot_region(self):
         arrLabel = ft.arr(ft.findSpots(self.imgSpots, DCO=0.1))
         arrSpots = ft.arr(self.imgSpots)
@@ -93,9 +92,75 @@ class test_findSpots(unittest.TestCase):
                 self.assertEqual(labelSizesIterable[label], labelSizesArray[label])
 
     def test_findSpots_DCO(self):
-        self.assertEqual(len(_labelSizes(ft.findSpots(self.imgSpots, DCO=0.1))), 3)
-        self.assertEqual(len(_labelSizes(ft.findSpots(self.imgSpots, DCO=0.5))), 2)
-        self.assertEqual(len(_labelSizes(ft.findSpots(self.imgSpots, DCO=0.9))), 0)
+        # the spots have the maxima of 10, 8 and 6, and a spot is found when at least 20 of its voxels are not below DCO*10:
+        # the third spot has 21 such voxels for DCO=0.5, and the first spot has 21 for DCO=0.9 and 9 for DCO=0.95
+        for DCO, spotsFound in [(0.1, [True, True, True]), (0.5, [True, True, True]), (0.7, [True, True, False]), (0.9, [True, False, False]), (0.95, [False, False, False])]:
+            with self.subTest(DCO=DCO):
+                imgLabel = ft.findSpots(self.imgSpots, DCO=DCO)
+                self.assertEqual(len(_labelSizes(imgLabel)), sum(spotsFound))
+                self.assertEqual([self._getLabelAtPoint(imgLabel, spot[:2]) > 0 for spot in self.spots], spotsFound)
+
+    def test_findSpots_small_spot(self):
+        imgSmallSpot = _createSpotsImg([(0.0, 0.0, 10.0, 0.75)])
+        imgLabel = ft.findSpots(imgSmallSpot)
+        self.assertEqual(list(_labelSizes(imgLabel).keys()), [1])
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (0.0, 0.0)), 1)
+
+    def test_findSpots_minimum_size(self):
+        imgRegion = ft.createImg([50, 40], spacing=[0.5, 0.5], origin=[0.0, 0.0])
+        imgRegion[10:15, 10:14] = 1.0
+        self.assertEqual(list(_labelSizes(ft.findSpots(imgRegion, margin=5)).keys()), [1])
+        imgRegion[10, 10] = 0.0
+        self.assertEqual(_labelSizes(ft.findSpots(imgRegion, margin=5)), {})
+
+    def test_findSpots_hot_voxel(self):
+        imgHotVoxel = ft.createImg([200, 160], spacing=[0.5, 0.5], origin=[-50.0, -40.0])
+        imgHotVoxel[160, 110] = 10.0
+        self.assertEqual(_labelSizes(ft.findSpots(imgHotVoxel, margin=15)), {})
+        imgSpotHotVoxel = _createSpotsImg([(-20.0, -10.0, 10.0, 3.0)])
+        imgSpotHotVoxel[160, 110] = 10.0
+        imgLabel = ft.findSpots(imgSpotHotVoxel, margin=15)
+        self.assertEqual(list(_labelSizes(imgLabel).keys()), [1])
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (-20.0, -10.0)), 1)
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (30.0, 15.0)), 0)
+
+    def test_findSpots_maximum_of_image(self):
+        imgSpotHotVoxel = _createSpotsImg([(-20.0, -10.0, 10.0, 3.0)])
+        imgSpotHotVoxel[160, 110] = 1000.0
+        self.assertEqual(_labelSizes(ft.findSpots(imgSpotHotVoxel)), {})
+        imgLabel = ft.findSpots(sitk.Median(imgSpotHotVoxel, [2, 2]))
+        self.assertTrue(ft.compareImgFoR(imgSpotHotVoxel, imgLabel))
+        self.assertEqual(list(_labelSizes(imgLabel).keys()), [1])
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (-20.0, -10.0)), 1)
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (30.0, 15.0)), 0)
+
+    def test_findSpots_integer_image(self):
+        for pixelType, maxValue in [(sitk.sitkUInt8, 255), (sitk.sitkUInt16, 65535), (sitk.sitkInt16, 32767)]:
+            with self.subTest(pixelType=sitk.GetPixelIDValueAsString(pixelType)):
+                imgInteger = sitk.Image([200, 160], pixelType)
+                imgInteger[40:60, 30:50] = maxValue
+                self.assertEqual(_labelSizes(ft.findSpots(imgInteger, margin=0)), {1: 20 * 20})
+
+    def test_findSpots_holes(self):
+        # a disc, and a ring with a small disc in its hole: the ring has fewer voxels than the disc, and more when its hole is filled
+        img = ft.createImg([200, 160], spacing=[0.5, 0.5], origin=[-50.0, -40.0])
+        X, Y = np.meshgrid(*ft.getVoxelCenters(img), indexing="ij")
+        radiusDisc = np.hypot(X + 30.0, Y + 25.0)
+        radiusRing = np.hypot(X, Y - 15.0)
+        arrRegions = (radiusDisc <= 13.0) | ((radiusRing >= 10.0) & (radiusRing <= 15.0)) | (radiusRing <= 4.0)
+        imgRegions = sitk.GetImageFromArray(arrRegions.T.astype(float))
+        imgRegions.CopyInformation(img)
+        imgLabel = ft.findSpots(imgRegions, margin=1)
+        self.assertEqual(list(_labelSizes(imgLabel).keys()), [1, 2])
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (0.0, 15.0)), 1)
+        self.assertEqual(self._getLabelAtPoint(imgLabel, (-30.0, -25.0)), 2)
+
+    def test_findSpots_holes_corner_connected(self):
+        # a ring of voxels that touch each other only by the corners, with a region of 5x5 voxels in its hole
+        idxX, idxY = np.indices([200, 160])
+        arrRegions = (np.abs(idxX - 100) + np.abs(idxY - 80) == 12) | ((np.abs(idxX - 100) <= 2) & (np.abs(idxY - 80) <= 2))
+        imgRegions = sitk.GetImageFromArray(arrRegions.T.astype(float))
+        self.assertEqual(_labelSizes(ft.findSpots(imgRegions, margin=0)), {1: 25 * 25})
 
     def test_findSpots_single_spot(self):
         imgLabel = ft.findSpots(self.imgSingleSpot)
