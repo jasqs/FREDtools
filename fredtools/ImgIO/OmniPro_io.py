@@ -4,11 +4,14 @@ from fredtools._helper import raiseLogged
 _logger = getLogger(__name__)
 
 
-def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> SITKImage:
+def readOPG(fileName: PathLike, depth: float = 0, spacing: float = 7.619354838709677, displayInfo: bool = False) -> SITKImage:
     """Read OPG files from OmniPro software.
 
     The function reads a single OPG file exported from OmniPro software (IBA)
-    and creates an instance of a SimpleITK object.
+    and creates an instance of a SimpleITK object. The spacing of the image in X and Y
+    is given by `spacing`. It is not taken from the coordinates in the file, because
+    these are rounded. The coordinates give the position of the first detector, and
+    `spacing` is checked against them.
 
     Parameters
     ----------
@@ -16,6 +19,11 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
         A path to OPG file.
     depth : scalar, optional
         A scalar defining the depth of a 3D image. Usually, it is the depth of the measurement. (def. 0)
+    spacing : scalar, optional
+        The spacing of the image in X and Y in [mm], i.e. the distance between the centers
+        of the detectors. The default value is for the IBA MatriXX: the centers of the first
+        and the last of its 32 detectors are 236.2 mm apart, which gives 236.2/31 mm.
+        (def. 7.619354838709677)
     displayInfo : bool, optional
         Displays a summary of the function results. (def. False)
 
@@ -33,11 +41,27 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
         'Length Unit'), the asciibody section, or the X/Y coordinate lines
         cannot be found in the file, or if the data or length unit cannot
         be recognised.
+        If `spacing` differs by more than 0.01 mm from the spacing of the X or
+        of the Y coordinates in the file. This occurs for a file of a detector
+        with another spacing, and for coordinates that are not in ascending order.
+    ValueError
+        If `spacing` is not a positive scalar.
+
+    Notes
+    -----
+    The spacing of the coordinates in the file is calculated from the first and
+    the last coordinate. The steps between the coordinates cannot be used, because
+    the coordinates are rounded: for the IBA MatriXX they are given with 0.001 cm,
+    and the steps are 7.61 or 7.62 mm.
     """
     import fredtools as ft
     import SimpleITK as sitk
     import numpy as np
     import re
+
+    # check the spacing parameter
+    if not isinstance(spacing, Numeric) or isinstance(spacing, bool) or spacing <= 0:
+        raiseLogged(ValueError(f"The value of spacing {spacing} is not correct. It must be a positive scalar."))
 
     data_factor_line = ft.getLineFromFile("^Data Factor:", fileName, kind="first")
     if data_factor_line is None:
@@ -111,11 +135,24 @@ def readOPG(fileName: PathLike, depth: float = 0, displayInfo: bool = False) -> 
         case _:
             raiseLogged(ImportError(f"Could not recognise length unit '{LengthUnit}'."))
 
+    # check the spacing against the coordinates of the file, separately in X and Y. The spacing of the coordinates is calculated
+    # from the first and the last of them, because they are rounded (for the IBA MatriXX it is 7.61903 mm, 0.0003 mm from the default spacing).
+    spacingAccuracy = 0.01  # [mm], a spacing with this error moves the last of 32 detectors by 0.31 mm
+    for axisName, coor in (("X", Xcoor), ("Y", Ycoor)):
+        if coor.size < 2:
+            continue
+        spacingFile = (coor[-1] - coor[0]) / (coor.size - 1)
+        if abs(spacingFile - spacing) > spacingAccuracy:
+            raiseLogged(ImportError(f"The spacing of {spacing:.3f} mm does not agree with the {axisName} coordinates in the file '{fileName}'. The spacing calculated from the coordinates is {spacingFile:.3f} mm, "
+                                    f"and it must not differ from the `spacing` parameter by more than {spacingAccuracy} mm. Use the `spacing` parameter for a detector other than the IBA MatriXX. "
+                                    f"The coordinates in the file must be in ascending order."))
+
     arr = np.expand_dims(arr, 0)
 
     img = sitk.GetImageFromArray(arr)
-    # img.SetSpacing([np.unique(np.diff(Xcoor).round(2))[0], np.unique(np.diff(Ycoor).round(2))[0], 0.1])
-    img.SetSpacing([7.619354838709677, 7.619354838709677, 0.1])  # the detector pitch of the IBA MatriXX PT (7.6194 mm) is hard-coded deliberately, overriding the spacing implied by the file coordinates; the 0.1 mm z-spacing is a placeholder for the pseudo-3D single slice
+    # the spacing in X and Y is the `spacing` parameter and not the step of the coordinates in the file, which are rounded;
+    # the spacing in Z of 0.1 mm is a placeholder for the single slice
+    img.SetSpacing([float(spacing), float(spacing), 0.1])
     img.SetOrigin([Xcoor[0], Ycoor[0], depth])
 
     if displayInfo:
